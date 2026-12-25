@@ -7,12 +7,37 @@ import {sea} from '../afterglow/sea';
 import {vessel} from '../afterglow/vessel';
 import {lights} from '../afterglow/lights';
 import {grade} from '../afterglow/grade';
+import {manifestInk} from './manifest';
 
 const {sin,cos,PI}=Math;
 
+// The final fold closes a triangular pocket. A strip of backlit paper
+// carries the same registration lines across the two sides of the fold.
+const spine=`
+  varying vec2 joint;
+  vec3 spineLight(vec3 base) {
+    vec2 point=vec2(abs(joint.x)/2.13,(1.05-joint.y)/1.14);
+    float k=tempo-480.;
+    float dist=abs(k)-.10;
+    float light=1.-smoothstep(-.036,.48,dist);
+    float edge=abs(point.y-.079);
+    float hem=1.-smoothstep(.018,.034,edge);
+    float crease=abs(point.x*.86+point.y*.48-.448);
+    float seam=1.-smoothstep(.008,.018,crease);
+    float fleck=step(.37,fract(20.*joint.x));
+    vec3 stock=vec3(1.012,.727,.574)*(.918+.098*point.y);
+    stock=mix(stock,vec3(.66,.087,.045),hem);
+    stock=mix(stock,vec3(.3,.23,.35),seam*fleck*.85);
+    stock+=vec3(.64,.331,.115)*exp2(-crease*25.);
+    float glint=exp2(-abs(6.*k-point.x)*5.);
+    stock+=vec3(.96,.48,.13)*glint;
+    return mix(base,stock,light);
+  }
+`;
+
 // Four diagonal hinges share the edges of a single diamond. A fine triangular
 // tessellation lets the leading corners flutter before the creases stiffen.
-function letter(u:Atmosphere) {
+function letter(u:Atmosphere,form:T.Texture) {
   const pos:number[]=[], hinges:number[]=[], uv:number[]=[],indices:number[]=[];
   const w=2.34,h=1.35,n=26;
   for (const a of [-1,1]) for (const b of [-1,1]) for (const flap of [0,1]) {
@@ -30,6 +55,7 @@ function letter(u:Atmosphere) {
   g.setIndex(indices);
   const vtx=`
     ${params}
+    varying vec2 joint;
     attribute vec3 hinge;
     attribute vec2 st;
     varying vec3 world;
@@ -49,12 +75,16 @@ function letter(u:Atmosphere) {
         vec3 q=p-towards;
         p=towards+q*cos(angle)+cross(axis,q)*sin(angle)+axis*dot(axis,q)*(1.-cos(angle));
       }
-      float wind=(1.-smoothstep(474.,476.3,tempo))*smoothstep(472.,472.85,tempo);
+      float wind=.34*(1.-smoothstep(474.,476.3,tempo))*smoothstep(472.,472.85,tempo);
       p.y+=wind*(.29*sin(2.2*p.x+1.2*p.z+epoch*4.31)+.15*cos(2.5*p.z-epoch*5.43)+.047*p.z*p.x);
-      float lift=smoothstep(478.61,480.21,tempo)*1.05;
+      // Turn the diamond down around its long edge. The two tips,
+      // keel and viewpoint coincide with the closed hull at beat 480.
+      float fold=smoothstep(478.52,480.,tempo), lift=fold*1.46;
       float h=p.y;
-      p.y=h*cos(lift)+sin(lift)*abs(p.z);
-      p.z=p.z*cos(lift)-sign(p.z)*h*sin(lift);
+      p.x*=1.-.09*fold;
+      p.y=h*cos(lift)+1.05*fold-sin(lift)*abs(p.z)*(1.-.16*fold);
+      p.z=p.z*cos(lift)+sign(p.z)*h*sin(lift);
+      joint=p.xy;
       world=(modelMatrix*vec4(p,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`;
@@ -63,6 +93,8 @@ function letter(u:Atmosphere) {
     varying vec3 world;
     varying vec2 paper;
     varying float outer;
+    ${spine}
+    uniform sampler2D form;
     float bar(float d,float width){
       float aa=max(.001,fwidth(d)*.61);
       return 1.-smoothstep(width-aa,width+aa,abs(d));
@@ -71,7 +103,7 @@ function letter(u:Atmosphere) {
       vec2 p=clamp(paper,vec2(-2.34,-1.35),vec2(2.34,1.35));
       vec3 n=cross(dFdx(world),dFdy(world));
       n=n/max(length(n),1e-10);
-      float origin=1.-smoothstep(472.,472.88,tempo);
+      float origin=1.-smoothstep(472.,472.59,tempo);
       vec3 red=vec3(1.15,.092,.048),blue=vec3(.083,.11,.37);
       vec3 paperCol=vec3(1.,.943,.85);
       float edge=min(2.34-abs(p.x),1.35-abs(p.y));
@@ -82,20 +114,14 @@ function letter(u:Atmosphere) {
       paperCol=mix(paperCol,red,bar(edge-.214,.011));
       float d=1.-dot(abs(p),vec2(1./2.34,1./1.35));
       float crease=bar(d-.041,.013)+bar(d-.086,.004);
-      paperCol=mix(paperCol,red,.83*crease);
-      vec2 q=p-vec2(1.39,.63);
-      float r=length(q);
-      float mark=bar(r-.299,.016)+bar(r-.25,.005);
-      mark+=1.-smoothstep(.448,.464,sqrt(abs(q.x))+sqrt(abs(q.y)));
-      mark+=bar(abs(q.x)-.19,.018)*bar(q.y,.021);
-      paperCol=mix(paperCol,red,min(1.,mark));
-      vec2 dots=p+vec2(.86,-.12);
-      dots.x-=.237*clamp(round(dots.x/.237),-1.,1.);
-      paperCol=mix(paperCol,blue,bar(length(dots),.059));
-      vec2 tow=p-vec2(-1.14,-.765);
-      float seal=bar(length(tow)-.22,.009);
-      float wave=bar(abs(tow.y-.04*sin(12.*tow.x))-.045,.009);
-      paperCol=mix(paperCol,blue,min(1.,seal+wave*bar(tow.x,.408)));
+      float folded=smoothstep(476.,478.5,tempo);
+      paperCol=mix(paperCol,red,(.14+.68*folded)*crease);
+      // A single printed face gets tucked inside. The unprinted underside
+      // and the airmail strips form the outside of the hull.
+      vec4 formInk=texture2D(form,vec2(.5+p.x/4.68,.5-p.y/2.70));
+      float tuck=smoothstep(476.0+.82*step(0.,p.x)+.41*step(0.,p.y),
+                            476.88+.82*step(0.,p.x)+.41*step(0.,p.y),tempo);
+      paperCol=mix(paperCol,formInk.rgb,formInk.a*(1.-outer*tuck)*(1.-smoothstep(477.6,479.4,tempo)));
       float fiber=gnoise(p*79.)*.51+gnoise(p*179.)*.32+gnoise(p*vec2(44.,383.))*.17;
       vec3 sunlit=vec3(1.,.52,.21)*(.184+.41*max(0.,dot(n,sun))+.57*max(0.,dot(-n,sun)));
       vec3 col=paperCol*(sunlit+vec3(.275,.32,.622)+.206*n.y+.095*n.x);
@@ -104,9 +130,9 @@ function letter(u:Atmosphere) {
       col+=vec3(1.32,.75,.23)*exp2(-35.*abs(d))*exp2(-sq((tempo-476.51-.43*p.x)*1.33));
       col+=vec3(.107,.083,.058)*(fiber-.5);
       col=mix(col,vec3(1.37,1.12,.865),origin);
-      gl_FragColor=vec4(clamp(col,.002,2.51),1.);
+      gl_FragColor=vec4(clamp(spineLight(col),.002,2.51),1.);
     }`;
-  const mesh=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,side:T.DoubleSide,vertexShader:vtx,fragmentShader:frag}));
+  const mesh=new T.Mesh(g,new T.ShaderMaterial({uniforms:{...u,form:{value:form}},side:T.DoubleSide,vertexShader:vtx,fragmentShader:frag}));
   mesh.frustumCulled=false;
   return mesh;
 }
@@ -117,10 +143,14 @@ function hinges(boat:ReturnType<typeof vessel>['boat']) {
   const g=boat.geometry, attr=g.getAttribute('position') as T.BufferAttribute;
   const ref=attr.clone();
   g.setAttribute('rest',ref);
-  boat.material.vertexShader='attribute vec3 rest;\n'+boat.material.vertexShader.replace('p=position;','p=rest;');
+  boat.material.vertexShader='attribute vec3 rest; varying vec2 joint;\n'+boat.material.vertexShader
+    .replace('p=position;','p=rest; joint=position.xy;');
+  boat.material.fragmentShader=boat.material.fragmentShader
+    .replace('void main(){',spine+'\nvoid main(){')
+    .replace('gl_FragColor=vec4(col,1.);','gl_FragColor=vec4(spineLight(col),1.);');
   boat.frustumCulled=false;
   return (b:number)=>{
-    const open=ease(479.94,482.92,b),stem=ease(480.36,483.84,b);
+    const open=ease(479.98,482.92,b),stem=ease(480.36,483.84,b);
     const flash=sin(PI*open);
     // Last 72 vertices are raised leaves. Tip pivots up from the stern.
     for(let i=0;i<attr.count;i++){
@@ -128,11 +158,19 @@ function hinges(boat:ReturnType<typeof vessel>['boat']) {
       if(i>=192){
         const angle=(1-stem)*1.243,dy=y-.243;
         const len=dy/1.277;
-        attr.setXYZ(i,x*(.817+.183*open)+dy*sin(angle)*.64,
-            .243+dy*cos(angle)+len*flash*.078,z*(.18+open*.82));
+        // The little mast lies inside the pocket until the edge clears.
+        const high=.243+dy*cos(angle)+len*flash*.078;
+        attr.setXYZ(i,(x*(.91+.09*open)+dy*sin(angle)*.64)*(.34+.66*open),
+            high+.123*(1-open),z*(.18+open*.82));
       }else{
-        const width=.24+.76*open+.088*flash;
-        attr.setXYZ(i,x*(.817+.183*open),y+Math.abs(z)*.73*(1-open)*ease(0,.43,y),z*width);
+        const width=.21+.79*open+.088*flash;
+        const edge=ease(-.07,.42,y);
+        // A closed pocket is a triangular leaf. Spreading the bottom
+        // corners turns its lower point into a stable, flat keel.
+        const pull=Math.min(.036+.964*edge,
+          Math.max(.0,(y+.087)*1.94)/Math.max(.01,Math.abs(x)));
+        attr.setXYZ(i,x*(.91+.09*open)*(pull+(1-pull)*open),
+          y+Math.abs(z)*.85*(1-open)*edge,z*width);
       }
     }
     attr.needsUpdate=true;
@@ -186,7 +224,7 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
   const {dome,water}=sea(u);
   const {boat,ruby,center}=vessel(u);
   const eyes=cast(ruby.material);
-  const sheet=letter(u),unfold=hinges(boat),spray=sparks(u);
+  const form=manifestInk(),sheet=letter(u,form),unfold=hinges(boat),spray=sparks(u);
   world.add(sheet,spray);
   const finish=grade(renderer,u);
   const local=target(1,1,true,4);
@@ -259,28 +297,37 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     };
     const p=boat.position.clone();
     if(b<476){
-      // Wind peels a single airmail sheet off the lens. The camera tumbles
-      // with it, then catches up underneath, looking into the evening sky.
-      const t=r(472,476,b),a=1-(1-t)**3;
+      // The camera travels with the page until the four corners close.
+      // This gives the printed side a breath before the first crease.
+      const t=r(472,476,b),a=1-(1-r(0,.245,t))**3;
+      const bank=ease(.07,1,t);
       sheet.position.copy(p);
-      sheet.position.x+=.67*sin(A*t);
-      sheet.rotation.set(PI/2-1.012*a+.38*sin(A*t),.91*sin(A*t)-.11*t,-.53*sin(PI*t)+.27*t,'YXZ');
-      shot(sheet.position,.17*sin(A*t),-.12*a,.81+6.23*a+.78*t,42,.5+.064*sin(A*t),.47-.081*sin(PI*t),-.51*sin(PI*t)-.2*t);
-      light(-.339,.201,.086);
-      u.aperture.value=.0054;
+      sheet.position.x+=.34*sin(A*t);
+      sheet.rotation.set(PI/2-.17*a-(PI/2-.214)*bank,.19*sin(A*t)+.045*bank,
+        -.088*sin(A*t),'YXZ');
+      shot(sheet.position,.13*sin(A*t)+.079*bank,1.34*bank,.81+4.11*a+.29*t,
+           42+2*bank,.5+.028*sin(A*t),.428-.018*bank,-.071*sin(A*t)+.024*bank);
+      light(-.339+.389*bank,.201-.067*bank,.086-.007*bank);
+      u.aperture.value=.0011+.0029*bank;
     }else if(b<480){
       const t=r(476,480,b);
       sheet.position.copy(p);
-      sheet.rotation.set(.044+.13*sin(A*t),-.63+.87*t,.08*sin(PI*t));
-      shot(p,.079-.238*t,1.34-.614*t,8.09-2.13*t,47,.5,.4+.049*t,.12-.29*t);
-      light(.05,.134,.079);
+      sheet.rotation.set(.044+.13*sin(A*t),.045+.26*t-.19*sin(PI*t),.074*sin(PI*t),'YXZ');
+      const glide=ease(.015,.61,t),close=ease(478.49,480,b);
+      sheet.quaternion.slerp(boat.quaternion,close);
+      const eye=V(0,.58*close,0).applyQuaternion(boat.quaternion).add(p);
+      shot(eye,.079-.238*t-.361*close,1.34-.614*t-.506*close,
+        5.21+1.96*glide-1.21*t-.56*close,44+3*glide-5*close,.5,
+        .41+.054*t,.024-.129*t);
+      light(.05-.21*close,.134-.014*close,.079-.004*close);
       u.aperture.value=.004;
     }else if(b<484){
-      const t=r(480,484,b),z=ease(480.21,483.88,b);
-      const eye=V(.898*(1-z),.647-.079*z,.127*(1-z)).applyMatrix4(boat.matrixWorld);
-      shot(eye,.651-.94*t,.39+.27*sin(PI*t)-.31*t,3.21+2.84*z,42,.55-.067*t,.427+.037*t,-.14+.21*t);
+      const t=r(480,484,b),z=ease(480.21,483.88,b),sweep=sin(PI*t)**2;
+      const eye=V(.378*sweep,.58-.012*z,.104*sweep).applyMatrix4(boat.matrixWorld);
+      shot(eye,-.52+.231*t+.21*sweep,.22+.195*sin(PI*t)-.14*t,
+        5.4+.65*z-.9*sweep,42,.5-.017*t,.464,-.105+.175*t);
       light(-.16+.19*t,.12,.075);
-      u.aperture.value=.011-.007*z;
+      u.aperture.value=.004;
     }else if(b<488){
       // From a low three-quarter view the paper catches the last rays, and
       // for the first time the red full stop is in free fall above the boat.
@@ -353,5 +400,5 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
       renderer.setRenderTarget(previous);
     }
   }
-  return {draw,dispose(){free(world);release();finish.dispose();local.dispose();refl.dispose()}};
+  return {draw,dispose(){form.dispose();free(world);release();finish.dispose();local.dispose();refl.dispose()}};
 }

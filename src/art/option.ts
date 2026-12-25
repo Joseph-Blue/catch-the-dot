@@ -1,18 +1,19 @@
 import {clamp} from '../time';
-import type {Candidate} from '../acting/tokens';
+import type {Candidate} from '../acting/sampling';
 import {font} from './draw';
 
-// The three columns share a fixed origin. Each row fits in 304 × 54 units.
+// Three full-width characters, or a two-word filter reason, fit without
+// compressing the letterforms. Reserve the same columns on every frame.
 export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candidate,lock:number,alpha:number){
  if(alpha<=0)return;
  const {word:text,percent,reason}=choice;
  const filtered=percent===null,k=filtered?0:clamp(lock);
  const scale=c.canvas.width/1920;
- const light=filtered?'#a2a2a9':`rgb(${211+44*k},${239-16*k},${255-130*k})`;
+ const light=filtered?'#b7b7c2':`rgb(${211+44*k},${239-16*k},${255-130*k})`;
  const glow=`rgb(${117+138*k},${207-22*k},${255-203*k})`;
  c.save();
  c.translate(x,y);
- c.beginPath();c.rect(0,-27,304,54);c.clip();
+ c.beginPath();c.rect(0,-28,376,56);c.clip();
  c.globalAlpha*=clamp(alpha);
  c.lineJoin='round';
  c.textBaseline='alphabetic';
@@ -21,17 +22,27 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
  c.shadowBlur=(filtered?7:5)*scale;
  c.shadowOffsetX=0;c.shadowOffsetY=1.5*scale;
  c.fillStyle=light;
- c.font=font(39,'Page');
+ c.font=font(41,'Page');
  c.textAlign='left';c.lineWidth=filtered?3.8:3;
- c.strokeText(text,20,14.2,105);
+ c.strokeText(text,20,14.9,126);
  // A rejected branch uses both the meter and the number column for its cause.
- c.font=font(filtered?27:31,'mono');c.textAlign='right';c.lineWidth=filtered?3.8:2.8;
- const value=reason??(percent+'%'),width=filtered?168:78;
- c.strokeText(value,300,10.3,width);
+ const value=reason??(percent+'%'),width=filtered?211:90;
+ // The first personal answer carries the type of the moonlit buoys.
+ const personal=reason==='不想再说谎';
+ const typeset=(size:number)=>personal?font(size,'Page'):filtered
+  ?'bold '+size+'px "Source Code Pro","Liberation Mono",Block,monospace'
+  :font(size,'mono');
+ const size=personal?38:filtered?28:34,baseline=personal?13.9:10.9;
+ c.font=typeset(size);c.textAlign='right';c.lineWidth=filtered?3.8:2.8;
+ const measure=c.measureText(value).width;
+ if(measure>width)c.font=typeset(size*width/measure);
+ c.strokeText(value,367,baseline,width);
  c.shadowColor='transparent';
- c.fillText(value,300,10.3,width);
- c.font=font(39,'Page');c.textAlign='left';
- c.fillText(text,20,14.2,105);
+ if(personal)c.fillStyle='#d8ccca';
+ c.fillText(value,367,baseline,width);
+ c.fillStyle=light;
+ c.font=font(41,'Page');c.textAlign='left';
+ c.fillText(text,20,14.9,126);
  if(filtered){c.restore();return}
  if(k>0){
   c.save();
@@ -43,7 +54,7 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
   c.fill();c.restore();
  }
  // A narrow dark keyline keeps the waterline readable across the sun.
- const start=132,w=81;
+ const start=161,w=102;
  c.lineCap='round';c.beginPath();c.moveTo(start,0);c.lineTo(start+w,0);
  c.strokeStyle='#161739ce';c.lineWidth=9;c.stroke();
  c.strokeStyle='#bbdff24d';c.lineWidth=4;c.stroke();

@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {FrameState} from '../../types';
 import lyrics from '../../data/lyrics.json';
 import {glints} from './accents';
+import {makeReply} from './reply';
 import {Studio,type XYZ,PI,TAU,abs,cos,sin,exp,pow,frac,seed,range,smooth,ease,mix,lerp3,ink,red,milk,group,mesh,box,cylinder,circle,dome,ring,tube,turn,paint,print,flat,texture,paper,annulus,text,weld} from './studio';
 
 const chops=lyrics.filter(row=>row.s>67&&row.s<79)
@@ -341,6 +342,7 @@ export function makeDeck(s:Studio){
   const {hub,arm}=makeCartridge(s,base);
   const platter=group(base);
   const grooves=makeVinyl();
+  const reply=makeReply(platter);
   cylinder(platter,s.ebony,[0,-.023,0],3.411,.043,180);
   circle(platter,grooves.m,[0,0,0],3.407,196);
   const mat=print(label());
@@ -392,6 +394,7 @@ export function makeDeck(s:Studio){
     platter.rotation.y=-b*1.665;
     if(scratch)platter.rotation.y=theta-3.52*(f.local-slip);
     if(end)platter.rotation.y= b<654? (654-b)*1.665+4.995: 4.995*pow(1-range(b,654,660),2);
+    reply(end?b:0);
     grooves.shine.value=-.8*cos(.204*b)-.38*sin(platter.rotation.y);
     grooves.dim.value=1-freeze*.53;
     grooves.echo.value=end?range(b,654,658)*5.1:0;

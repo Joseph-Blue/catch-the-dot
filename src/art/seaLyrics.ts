@@ -1,6 +1,7 @@
 import {idxAt,lyrics,clamp,smooth,lerp} from '../time';
 import {at,bone,Ctx,font,white,box,dot} from './draw';
-import {distribution,spoken} from '../acting/tokens';
+import {spoken} from '../acting/tokens';
+import {distribution} from '../acting/sampling';
 import {beaconCues} from '../sets/afterglow/choice';
 import {option} from './option';
 import {thread} from './thread';
@@ -34,7 +35,7 @@ const prompts=stream.map(({i,token},j)=>{
   pickup?token.start-(i===61?.16:i===69?.27:.34):prev.token.start;
  // The travelling letter takes the place of its slate silhouette.
  const handoff=beacon?beacon.arrive-(i===65?.111:i===78?.14:.048):token.start;
- return {i,token,from,beacon,handoff,rows:distribution(token.options)};
+ return {i,token,from,beacon,handoff};
 });
 
 function closes(i:number) {
@@ -51,22 +52,24 @@ function closes(i:number) {
 }
 
 function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number,y:number){
- const {token,from,rows}=prompt;
- const inset=i<=64||i>=77;
- const rx=i===61?711:i===62?813:i<=64?1458:i<=76?1462:750;
- const ry=i===61?162:i<65?230:i<69?238:i<=76?897:i===77?165:230;
+ const {token,from}=prompt;
+ const duration=token.start-from;
+ const phase=clamp((t-from)/duration);
+ const rows=distribution(token.options,token.rule,phase);
+ const inset=i<=64||i===77;
+ const rx=i===61?691:i===62?792:i<=76?1434:714;
+ const ry=i===61?162:i<65?230:i<69?238:i<=76?897:165;
  const dx=inset?Math.min(x,rx-89):x+24,dy=inset?y-64:y-8;
  // Only the winning path glows on the way back. The three labels are
  // already readable on the very first frame, even on six-frame notes.
- const duration=token.start-from;
  const lock=smooth(-Math.min(.26,duration*.8),-Math.min(.062,duration*.36),t-token.start);
  const back=smooth(-Math.min(.225,duration*.61),0,t-token.start);
- at(c,rx+149,ry);shade(c,233,60,.76);c.restore();
+ at(c,rx+188,ry);shade(c,287,65,.81);c.restore();
  // Lay the dormant forks underneath the live signal at the common origin.
  for(let j=rows.length-1;j>=0;j--){
   const {word,percent}=rows[j];
   const filtered=percent===null,selected=!filtered&&word===token.text;
-  const row=ry+(j-1)*56;
+  const row=ry+(j-1)*58;
   const k=selected?lock:0;
   const alpha=selected||filtered?1:1-lock*.19;
   thread(c,dx,dy,rx-4,row,(percent??0)*.01,1,selected?back:0,alpha,t-from,filtered);
@@ -82,6 +85,9 @@ export function seaLyrics(c:Ctx,f:FrameState){
  const i=spoken[current]&&t<closes(current)?current:prompt?.i;
  if(!i)return;
  const line=lyrics[i],pieces=spoken[i];
+ // The moonlit lanterns have already retired the interface. The returned
+ // word becomes the first letter of a final, unannotated thought.
+ const quiet=i===78;
  const age=t-line.s;
  const length=line.words.length;
  const fast=i>=69&&i<76;
@@ -104,7 +110,7 @@ export function seaLyrics(c:Ctx,f:FrameState){
  const busy=i>=69&&i<=76;
  const sunset=i<63||i>=65&&i<69;
  c.save();
- if(i===78&&t>254.8){
+ if(quiet&&t>254.8){
   const p=clamp((t-253.26)/(255.086-253.26));
   const rush=smooth(.831,1,p);
   const dist=lerp(3.42-.71*p,.46,rush);
@@ -126,18 +132,22 @@ export function seaLyrics(c:Ctx,f:FrameState){
  for(const a of pieces){
   const d=t-a.start,ghost=d<0;
   if(ghost&&a!==prompt?.token)break;
+  if(quiet&&ghost&&a.first===0)break;
   const hot=ghost?0:1-smooth(.08,.42,d);
   const landed=beacons.has(a.start);
   const left=pos(a.first)-w*.48,right=pos(a.first+a.text.length-1)+w*.48;
   const run=smooth(a.start,Math.min(a.end,a.start+1.55),t);
   cursor=right;
-  if(ghost&&age>=0)c.globalAlpha*=landing;
   c.save();
+  // The three characters from the first water beacon travel as one line
+  // of type. Reserve a silent slot so the word never crosses a second copy.
+  const reserve=ghost&&landed&&i===65;
+  if(ghost&&age>=0)c.globalAlpha*=quiet?smooth(-.27,0,d):landing;
   c.font=font(w,'Page');
-  const swell=landed?0:Math.sin(Math.PI*clamp(d/.255));
+  const swell=quiet||landed?0:Math.sin(Math.PI*clamp(d/.255));
   // One slate-coloured word, one shared bracket, one commitment on its
   // first syllable. Individual notes then catch a second, warmer light.
-  for(let j=0;j<a.text.length;j++){
+  for(let j=0;!reserve&&j<a.text.length;j++){
    const ch=a.text[j];
    const note=t-line.words[a.first+j][0];
    const pulse=note<0?0:1-smooth(.04,.36,note);
@@ -147,10 +157,11 @@ export function seaLyrics(c:Ctx,f:FrameState){
    c.restore();
   }
   c.restore();
-  // A complete token keeps a single ID. The two byte pieces of 躲
-  // share one printable glyph and retain both IDs.
+  if(quiet)continue;
+  // Align one bracket to the spoken word and keep every underlying ID
+  // together, including the two byte fragments inside 不躲.
   c.save();
-  c.globalAlpha*=settle;
+  c.globalAlpha*=settle*(ghost&&age>=0?landing:1);
   c.shadowOffsetY=1*scale;c.shadowBlur=5*scale;
   const by=w*.64,glow=ghost?'#aaaebf':hot>.1?'#ffdf9a':'#bcecff';
   c.lineWidth=1.8;c.strokeStyle=glow;
@@ -158,7 +169,10 @@ export function seaLyrics(c:Ctx,f:FrameState){
   c.beginPath();c.moveTo(left,by-5);c.lineTo(left,by);c.lineTo(right,by);c.lineTo(right,by-5);c.stroke();
   if(!ghost){
    dot(c,lerp(left,right,run),by,2.8+hot*1.5,'#fff4c3');
-   c.font=font(a.id.length>7?15:20,'mono');
+   c.font=font(20,'mono');
+   const space=right-left;
+   const measure=c.measureText(a.id).width;
+   if(measure>space)c.font=font(20*space/measure,'mono');
    c.lineWidth=3;c.strokeStyle='#160f35a6';
    c.fillStyle=glow;
    c.strokeText(a.id,(left+right)/2,by+23,right-left);
@@ -166,14 +180,16 @@ export function seaLyrics(c:Ctx,f:FrameState){
   }
   c.restore();
  }
- if(i===78&&t>254.72){
-  const s=clamp((t-254.72)/.22);
-  for(let j=0;j<3;j++)dot(c,width/2-w*.42+j*w*.34,9,4*s,white);
+ if(quiet){
+  for(let j=0;j<3;j++){
+   const birth=254.65+.05*j;
+   dot(c,width/2-w*.42+j*w*.34,9,4.6*smooth(birth,birth+.115,t),white);
+  }
  }else{
-  c.globalAlpha*=settle*(.59+.31*Math.cos(7*(age-.12)));
+  c.globalAlpha*=settle*(age>=0?landing:1)*(.59+.31*Math.cos(7*(age-.12)));
   box(c,cursor+w*.14,0,3,w*.78,1,bone);
  }
  c.restore();
- if(prompt&&!prompt.beacon)branches(c,t,dock,prompt,x+cursor*mag,y-P*12);
+ if(!quiet&&prompt&&!prompt.beacon)branches(c,t,dock,prompt,x+cursor*mag,y-P*12);
  c.restore();
 }

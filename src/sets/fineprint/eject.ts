@@ -1,27 +1,31 @@
 import {postage} from '../postage';
+import {condition,shield,stockColor} from './imprint';
+import {clauses} from '../defense/copy';
 import * as T from 'three';
 import type {FrameState} from '../../types';
-import {Studio,XYZ,box,cylinder,dome,group,mesh,paper,print,texture,weld,ink,blue,milk,yellow,pink,mint} from '../vinyl/studio';
+import {Studio,XYZ,box,cylinder,dome,group,mesh,paper,print,texture,weld,ink,blue} from '../vinyl/studio';
 import {arc,hash,lerp,ramp,smooth} from '../../time';
-import {plain,dot,spark,line} from '../../art/draw';
+import {plain,dot,line} from '../../art/draw';
 
 const {sin,cos,PI}=Math;
-const colors=[milk,yellow,pink,mint,'#ff7753',milk];
 const phrases=['原则上','理论上','一定程度上','通常来说','大体而言','在合理范围上'];
 
-// Short perforated tickets. Front and reverse prints read in the same direction.
-function ticketStock(index:number){
- const mat=print(texture(512,c=>{
-  paper(c,colors[index]);
-  c.scale(1,2.5);
+// Short perforated tickets. The stock number matches on both faces.
+// Stack both impressions in one texture to avoid a second sheet and z-fighting.
+function ticketStock(id:number){
+ const index=id%phrases.length;
+ const mat=print(texture(768,c=>{
+  paper(c,stockColor[index]);
+  c.scale(1,1.25);
+  c.save();
   const fg=index%2===0?ink:blue;
   c.strokeStyle=fg;c.lineWidth=8;
   c.strokeRect(24,22,952,356);
   c.setLineDash([16,12]);
   line(c,800,33,800,368,fg,5);
   for(let i=0;i<2;i++)dot(c,800,i*400,26,fg);
-  spark(c,113,89,49,fg,.33,9,.63);
-  plain(c,'NO. 0'+(index+1),255,85,44,fg,'mono');
+  shield(c,113,89,47,fg,stockColor[index]);
+  plain(c,'NO. '+String(id+1).padStart(2,'0'),255,85,44,fg,'mono');
   for(let j=0;j<3;j++)dot(c,725-51*j,91,17,fg);
   plain(c,phrases[index],415,243,Math.min(192,664/phrases[index].length),fg);
   let y=55;
@@ -30,11 +34,15 @@ function ticketStock(index:number){
    c.fillRect(838,y,101,w); y+=w+6;
    if(y>329)break;
   }
- },205));
+  c.restore();
+  c.translate(0,400);
+  condition(c,id);
+ },614));
  mat.side=T.DoubleSide;mat.emissiveMap=mat.map;mat.emissive.setScalar(.19);
  mat.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-    vec2 sheetUv=vec2(gl_FrontFacing?vMapUv.x:1.-vMapUv.x,vMapUv.y);
+    vec2 sheetUv=gl_FrontFacing ? vec2(vMapUv.x,.5+.5*vMapUv.y)
+                                 : vec2(1.-vMapUv.x,.5*vMapUv.y);
     diffuseColor *= texture2D(map,sheetUv);
   `).replace('#include <emissivemap_fragment>','totalEmissiveRadiance *= texture2D(emissiveMap,sheetUv).rgb;');
  };
@@ -97,17 +105,17 @@ export function makeEject(s:Studio){
  skyGeo.setAttribute('color',new T.Float32BufferAttribute(shades,3));
  const sky=mesh(base,skyGeo,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide,depthWrite:false}));
  sky.castShadow=sky.receiveShadow=false;
- const stocks=phrases.map((_,i)=>ticketStock(i));
+ const stocks=clauses.map((_,i)=>ticketStock(i));
  const sheets=[-.65,.45,-.34,.92].map(curl);
  const confetti=[s.canary,s.lacquer,s.ivory,s.ultramarine];
  const blank=new T.PlaneGeometry(.09,.25);
  const pieces=Array.from({length:194},(_,i)=>{
   const small=i>=104;
-  const stock=(i+Math.floor(i/6))%6;
+  const stock=i%stocks.length;
   const piece=mesh(base,small?blank:sheets[i%4],small?confetti[i%4]:stocks[stock]);
   piece.castShadow=piece.receiveShadow=false;
   const stream=i%3!==0;
-  return {piece,small,stream,a:i*2.399,side:i%2?1:-1,seed:hash(i+118),
+  return {piece,small,stream,reverse:!small&&i%4===1,a:i*2.399,side:i%2?1:-1,seed:hash(i+118),
    lag:.1+(stream?1.64:.88)*hash(i+11),size:.5+.62*hash(i+49),
    speed:hash(i+84),tilt:hash(i+32)-.5};
  });
@@ -136,7 +144,7 @@ export function makeEject(s:Studio){
   s.aim(eye,at,46+9*burst-12*spin+4*f.kick,bank,1.32,.26*burst+.11*f.high,center);
   const pitch=Math.atan2(at[1]-eye[1],Math.hypot(eye[0]-at[0],eye[2]-at[2]));
   const heading=Math.atan2(eye[0]-at[0],eye[2]-at[2]);
-  for(const {piece,lag,side,small,stream,a,seed,speed,tilt,size} of pieces){
+  for(const {piece,lag,side,small,stream,reverse,a,seed,speed,tilt,size} of pieces){
    const u=t-lag;
    piece.visible=u>0;
    if(u<=0)continue;
@@ -162,6 +170,7 @@ export function makeEject(s:Studio){
    piece.rotation.set(lerp(tumble,(small?2:.65)*sin(phase*2),catchup),
     lerp(tilt*u*2,tilt*2.3*sin(t+a),catchup),lerp(u*sin(a),.44*sin(t*2+a)+.65*tilt,catchup),'ZYX');
    piece.quaternion.premultiply(turn);
+   if(reverse)piece.rotateY(PI);
   }
   // A final stamped sheet lifts into the lens before the paper corridor.
   const cover=ramp(7.23,7.972,t);

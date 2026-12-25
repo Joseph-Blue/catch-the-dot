@@ -6,6 +6,7 @@ import {airmail} from './airmail';
 import {rain} from './rain';
 import {computerWorld} from './desktop';
 import {detailShot} from './letter';
+import {landingLog} from './landing';
 import type {FrameState,SetInstance} from '../../types';
 const steel='#ccd3d6',slate='#808398',navy='#0b2187',light='#f8fcff',black='#121333';
 const PI=Math.PI;
@@ -128,14 +129,17 @@ function screen(s:Studio,root:T.Group){
  const c=label.getContext('2d')!,tex=new T.CanvasTexture(label);tex.anisotropy=4;tex.colorSpace=T.SRGBColorSpace;
  const face=new T.MeshBasicMaterial({map:tex});
  const board=mesh(root,new T.PlaneGeometry(12,6.5),face,0,0,.003);board.castShadow=false;
+ const log=landingLog(s,root);
  const cloud=group(root,4.7,-2.2,.048);
  const pointer=new T.Shape();pointer.moveTo(0,0);pointer.lineTo(.09,-.9);pointer.lineTo(.31,-.68);pointer.lineTo(.5,-1);pointer.lineTo(.68,-.91);pointer.lineTo(.48,-.591);pointer.lineTo(.813,-.57);pointer.closePath();
  const outline=new T.ExtrudeGeometry(pointer,{depth:.078,bevelThickness:.022,bevelSize:.04,bevelSegments:1});
  mesh(cloud,outline,[flat('#ffffff'),s.ebony] as unknown as T.Material,0,0,.101);
  const art=(f:FrameState)=>{
   const b=f.beat-232,t=f.t;
+  log(t);
   const i=clamp(idxAt(t+.088),24,27);
-  const click=arc((b-30.95)/.58);
+  const dismiss=arc((t-107.12)/.255);
+  const click=arc((b-30.95)/.58)+dismiss;
   const pct=b<20?Math.min(.955,.055+.898*(b/20)**.89):b<22?lerp(.955,.99,ramp(20,22,b)):b<29.1?.99:lerp(.99,1,smooth(29.1,30,b));
   const number=Math.floor(pct*100);
   c.setTransform(1.25,0,0,1.25,0,0);
@@ -179,13 +183,19 @@ function screen(s:Studio,root:T.Group){
   rectangle(c,86,877,1360,93,'#e6ebed',false,5);
   for(let j=0;j<42;j++){if((j+1)/42>pct+.0001)continue;c.fillStyle=j<41?'#1235ad':red;c.fillRect(102+j*31.7,891,26,65)}
   rectangle(c,1518,872,312,110,steel,click<.5,6);
-  plain(c,number>=100?'完成':'取消',1671+7*click,922+8*click,55,ink);
+  const clarify=t>=105.15&&number<100;
+  plain(c,clarify?'进一步澄清':number>=100?'完成':'取消',1671+7*click,922+8*click,clarify?51:55,ink);
   if(b>=23&&b<=29.8){
    for(let j=0;j<7;j++){c.fillStyle=j%2?navy:light;c.fillRect(680+88*(j+frac(b*.93)),422,48,6)}
   }
   tex.needsUpdate=true;
   const time=smooth(19.5,23.3,b);
   cloud.position.set(7.5-3.25*time+.56*Math.sin(b*1.43)*(1-smooth(28,30,b)),-4.3+2.08*time+.437*Math.cos(b*1.18)*(1-smooth(28,30,b)),.15+.24*(1-click));
+  // The 99% stall gives way as soon as the user asks for a clarification.
+  const hover=smooth(105.18,105.46,t)-smooth(107.31,107.59,t);
+  const strike=smooth(106.86,107.18,t)-smooth(107.31,107.59,t);
+  cloud.position.x=lerp(cloud.position.x,4.81,hover*.84);
+  cloud.position.y=lerp(cloud.position.y,-2.65+.176*strike,hover);
   cloud.scale.setScalar(.98-click*.1);
  };
  return art;

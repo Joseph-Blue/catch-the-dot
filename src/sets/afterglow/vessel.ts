@@ -22,6 +22,10 @@ float band(float x,float h){
   float aa=max(.0004,fwidth(x)*.63);
   return 1.-smoothstep(h-aa,h+aa,abs(x));
 }
+float stroke(vec2 p,vec2 a,vec2 b){
+  vec2 d=b-a;
+  return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));
+}
 void main(){
   vec3 n=normalize(localN);
   if(!gl_FrontFacing)n=-n;
@@ -39,12 +43,22 @@ void main(){
     float printEdge=band(margin-.191,.018)*.61;
     float seq=fract((p.x+p.y*.27)*8.);
     base=mix(base,blue,printEdge*(1.-smoothstep(.38,.45,seq)));
-    // A tiny embossed airmail seal and a row of three luminous dots.
-    vec2 pos=(p.xy-vec2(.99,.321));
+    // The question on the last cell becomes a check when the hull
+    // takes the weight of the red dot. Print it before lighting/reflection.
+    float contact=smoothstep(491.94,492.17,tempo);
+    float throb=sin(PI*smoothstep(491.95,492.81,tempo));
+    vec2 pos=vec2((p.x-.99)*sign(p.z),p.y-.329)/(1.+.18*throb);
     float radius=length(pos);
-    float seal=band(radius-.137,.008)+band(radius-.111,.004);
-    float star=1.-smoothstep(.354,.385,sqrt(abs(pos.x))+sqrt(abs(pos.y)));
-    base=mix(base,red,min(1.,seal+star)*side);
+    float seal=band(radius-.157,.010)+band(radius-.13,.004);
+    vec2 c=pos-vec2(.0,.041);
+    float hook=band(length(c)-.049,.016)*smoothstep(-.05,.01,max(c.y,c.x-.035));
+    hook+=band(stroke(pos,vec2(.048,.036),vec2(.0,-.019)),.016);
+    hook+=band(stroke(pos,vec2(.0,-.019),vec2(0.,-.033)),.016);
+    hook+=band(length(pos-vec2(0.,-.079)),.017);
+    float tick=band(min(stroke(pos,vec2(-.092,.001),vec2(-.024,-.061)),
+                     stroke(pos,vec2(-.024,-.061),vec2(.088,.079))),.022);
+    base=mix(base,red,min(1.,seal+mix(hook,tick,contact))*side);
+    base+=throb*vec3(.77,.28,.085)*side*(1.-smoothstep(.084,.29,radius));
     vec2 q=vec2(p.x+.84,p.y-.292);
     float dots=length(vec2(q.x-.129*clamp(round(q.x/.129),-1.,1.),q.y));
     base=mix(base,blue,band(dots,.027)*side);

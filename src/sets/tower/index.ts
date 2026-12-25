@@ -6,6 +6,7 @@ import {palette,seat,storey,sky,city,H,GAP,Paints} from './world';
 import {lockImpact} from './impact';
 import {chase} from './chase';
 import {crane,halo} from './crane';
+import {cityRelay} from './relay';
 const arrivals=[[127.84,123.4,121.34],[133.4,131.38]];
 function story(root:T.Group,m:Paints,mirror:boolean){
  const g=group(root);g.rotation.z=mirror?PI:0;
@@ -74,6 +75,7 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
  s.key.position.set(-5.4,8.3,7.32);
  Object.assign(s.key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.05,far:52});s.key.shadow.camera.updateProjectionMatrix();
  const low=story(root,m,false),high=story(root,m,true);
+ const relay=cityRelay(low.g,high.hook.base,m);
  const ride=chase(s,m);
  const joint=lockImpact(world,m);
  const ball=dome(s.world,s.dotPaint,[0,0,0],.351,48);
@@ -85,6 +87,7 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
   world.visible=b<140.63;
   if(ride(b,ball)){s.draw(renderer,f);return}
   const a=low.animate(b),d=high.animate(b);
+  relay(f);
   joint(b-138.44,0,true);
   const focus=b<127.9?a:d;
   ball.position.copy(focus);

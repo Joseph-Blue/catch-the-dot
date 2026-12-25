@@ -13,6 +13,7 @@ import {makeTargets} from './targets';
 import {makeLauncher,plunger} from './launcher';
 import {makeEnamel} from './enamel';
 import {makeArcadeHall} from './arcadeHall';
+import {makeShieldProjector} from './projection';
 
 const caps:[number,number][]=[[-2.55,-2.88],[2.37,-3.83],[-2.82,1.32],[2.679,.86]];
 const points:XYZ[]=caps.map(([x,z])=>[x-Math.sign(x)*1.053,R+.03,z] as XYZ);
@@ -39,6 +40,7 @@ export function tablePosition(b:number):XYZ{
 }
 export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
  const base=group(s.world),g=group(base);const arcade=makeArcadeHall(base,glow);
+ const project=makeShieldProjector(s,base,m,glow);
  const times=points.map(p=>route.filter(([,point])=>point===p).map(([b])=>b));
  const mechanisms=[
   makeEnamel(s,base,m,caps,times),makeOrrery(s,base,m,glow),
@@ -79,6 +81,7 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
   s.camera.setViewOffset(1920,1080,shift,0,1920,1080);
   gate.position.y=mix(-1.32,1.51,step(b,HIT[0][3],303.4));
   for(const run of mechanisms)run(b);
+  project(f);
   lights.forEach((mat,i)=>mat.color.set(i>=4?'#96fff4':'#ffce78').multiplyScalar(.44+.91*((.5+.5*cos((i+b*3)*PI/4))**4)+.13*f.kick));
   spotlight(s,0,0,0,9.3);
   arcade(b);

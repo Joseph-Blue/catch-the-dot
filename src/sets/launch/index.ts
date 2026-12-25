@@ -1,4 +1,6 @@
+import {font} from '../../art/draw';
 import {postage} from '../postage';
+import {defensePrint, flyingPress, pressBeat} from './objection';
 import * as T from 'three';
 import {Studio, flat, group, texture, mesh, box, cylinder, ring, weld, dome, V, print, PI, TAU, tube} from '../vinyl/studio';
 import {arc,hash,mod,lerp,smooth,ramp,out} from '../../time';
@@ -7,13 +9,14 @@ import {makeUniforms} from '../afterglow/helpers';
 import {sea} from '../afterglow/sea';
 import {tables} from '../afterglow/tables';
 import {createFold} from './fold';
+import {reverseInk} from './manifest';
 
 const {sin,cos,pow,abs}=Math;
 const ivory='#fff4d6',red='#ff3821',ink='#161842',blue='#233eff',yellow='#ffdb31';
 
 // The same seal and perforations turn up on the paper boat later.
-function ticket(kind:number){
-  const paper=texture(512,c=>{
+function ticket(kind:number,stock=[-1],cover=false){
+  function face(c:CanvasRenderingContext2D,n:number){
     const tint=[ivory,blue,ivory,yellow,ivory][kind], color=[ink,ivory,ink,ink,ink][kind], mark=[red,yellow,blue,blue,red][kind];
     c.fillStyle=tint;c.fillRect(0,0,1000,1000);
     c.fillStyle=mark;
@@ -29,7 +32,8 @@ function ticket(kind:number){
     c.globalCompositeOperation='source-over';
     c.fillStyle=color;
     if(kind===4){
-      for(let i=0;i<3;i++){
+      if(cover)reverseInk(c);
+      else for(let i=0;i<3;i++){
         c.beginPath();c.ellipse(461+i*39,634,11,7,0,0,TAU);c.fill();
       }
       c.fillStyle=mark;
@@ -39,8 +43,14 @@ function ticket(kind:number){
       }
       return;
     }
+    if(n>=0){
+      defensePrint(c,n,color,mark,tint);
+      c.fillStyle=color;
+      for(let i=0;i<51;i++)c.fillRect(185+12.5*i,818,2+8*hash(i),88);
+      return;
+    }
     // Each face carries a machine-readable stub, a seal and one directional mark.
-    c.font='900 66px monospace';
+    c.font=font(66,'mono');
     c.fillText('LLM  /  0'+(kind+1),180,118);
     for(let i=0;i<51;i++){
       const x=185+12.5*i;
@@ -67,7 +77,11 @@ function ticket(kind:number){
     c.restore();
     c.fillStyle=color;c.fillRect(184,751,631,7);
     c.fillRect(184,772,445,13);c.fillRect(684,772,131,13);
-  },800);
+  }
+  const paper=texture(cover?1024:512,c=>{
+    c.scale(1,1/stock.length);
+    for(const n of stock){face(c,n);c.translate(0,1000)}
+  },(cover?1600:800)*stock.length);
   paper.wrapT=T.RepeatWrapping;
   const m=print(paper,'#ffffff',.77);m.side=T.DoubleSide;m.alphaTest=.5;
   return m;
@@ -151,8 +165,11 @@ function conveyor(s:Studio,pages:ReturnType<typeof ticket>[]){
   weld(gantry);
   const banks=[gantry];
   for(let i=1;i<9;i++){const o=gantry.clone();body.add(o);banks.push(o)}
-  return (b:number,z:number)=>{
+  return (b:number,z:number,travel:number)=>{
     body.visible=b<452.6;if(!body.visible)return;
+    // Break pressure during the pause. The spindles slide apart on their
+    // guides before the second projection and close on the last sheet.
+    const gap=1.23*smooth(447.7,448.24,b)-.64*smooth(450.54,451.94,b);
     // At the lip of the chute the track falls away under the camera.
     const lip=Math.max(-40.5,(b-451.45)*6);
     runway.position.z=lip+40.5;
@@ -164,7 +181,7 @@ function conveyor(s:Studio,pages:ReturnType<typeof ticket>[]){
     }
     parts.forEach((r,i)=>{
       const depth=mod(z-Math.floor(i/2)*3.91+34,50.83)-34;
-      r.position.set(i%2?2.75:-2.75,1.4+.82*pow(sin(b*PI*.5+i*.39),2),depth);
+      r.position.set((i%2?1:-1)*(2.75+gap),1.4+.82*pow(sin(travel*PI*.5+i*.39),2),depth);
       r.rotation.y=0;r.rotation.x=z*1.79;r.visible=depth>=lip-.8;
       axles[i].position.copy(r.position);axles[i].visible=r.visible;
     });
@@ -209,7 +226,8 @@ function portal(s:Studio){
 // world space and never resets at a cut, even when scrubbing backwards.
 function tunnel(s:Studio){
   const shell=group(s.world);
-  const pages=[ticket(0),ticket(1),ticket(2),ticket(3)];
+  const stock=[[0,-1,4,8,12],[1,-1,5,-1,9],[2,-1,6,-1,10],[3,-1,7,-1,11]];
+  const pages=stock.map((ids,k)=>ticket(k,ids));
   const rows=192;
   const ribbons=Array.from({length:12},(_,k)=>{
     const geo=new T.PlaneGeometry(1,1,1,rows);
@@ -237,7 +255,7 @@ function tunnel(s:Studio){
           const id=2*i+side;
           const x=2.035*(side-.5);
           position.setXYZ(id,rad*cos(theta)-x*sin(theta),1.98+rad*sin(theta)+x*cos(theta),z);
-          uv.setY(id,(p+b*.55)/3.61);
+          uv.setY(id,((p+b*.55)/3.61+2*j)/stock[j%4].length);
         }
       }
       position.needsUpdate=true;uv.needsUpdate=true;
@@ -306,7 +324,7 @@ function paperFlight(s:Studio){
   root.add(specks);specks.frustumCulled=false;
   // The first sheet unfurls from beneath the rolling ball; the rest spiral out.
   const carrier=new T.PlaneGeometry(2.22,3.45,22,35);
-  const sheet=mesh(root,carrier,mat);
+  const sheet=mesh(root,carrier,ticket(4,[-1],true));
   function draw(b:number,ball:T.Vector3){
     root.visible=b>=447;if(!root.visible)return;
     const eject=smooth(459.5,462,b);
@@ -314,6 +332,7 @@ function paperFlight(s:Studio){
     const t=b-460;
     const speed=b<460?t*6:5*(1-Math.exp(-t*.82))+.51*t;
     const cam=s.camera;
+    const wash=2.06*(smooth(447.95,449.1,b)-smooth(452.72,454,b));
     cam.getWorldDirection(dir);
     for(let i=0;i<batch.count;i++){
       const id=i*7;
@@ -321,7 +340,9 @@ function paperFlight(s:Studio){
       const p=hash(id+2),r=1.73+p*1.71+eject*(.5+6.2*hash(id+3))+clear*p*7;
       const z=mod(speed+39*hash(id+4),39)-32;
       const x=cos(a)*r*(1+.53*eject),y=1.98+sin(a)*r+t*.117*eject;
-      tmp.position.set(x,y,z);
+      // The projector parts the loose sheets at the entrance to the press.
+      const up=wash*smooth(-1.9,.44,z)*smooth(1.96,2.82,y)*(1-smooth(1.68,3.46,abs(x+.76)));
+      tmp.position.set(x,y+up,z);
       tmp.rotation.set(t*(.25+hash(id+5))+.3*i,1.43*cos(a)+t*.19,1.23*sin(a*.5)+t*.21+i);
       const depth=off.subVectors(tmp.position,cam.position).dot(dir);
       const angle=off.addScaledVector(dir,-depth).length();
@@ -332,11 +353,14 @@ function paperFlight(s:Studio){
       batch.setMatrixAt(i,tmp.matrix);
     }
     batch.instanceMatrix.needsUpdate=true;
+    const guard=1-smooth(453.33,454,b);
     for(let i=0;i<specks.count;i++){
       const a=hash(i+801)*TAU+t*.34,r=1.12+hash(i+401)*5;
       tmp.position.set(r*cos(a),1.98+r*sin(a),mod(speed*1.21+i*12.271,29)-22);
       const depth=off.subVectors(tmp.position,cam.position).dot(dir);
-      const size=hash(i+33)*1.31*smooth(.7,2.16,depth);
+      const edge=off.addScaledVector(dir,-depth).length();
+      const clearance=smooth(.2,.41,edge/Math.max(.1,depth));
+      const size=hash(i+33)*1.31*smooth(.7,2.16,depth)*lerp(1,clearance,guard);
       tmp.scale.set(size,size,size*(5-4*eject));
       tmp.rotation.set(0,0,0);
       tmp.updateMatrix();specks.setMatrixAt(i,tmp.matrix);
@@ -367,6 +391,7 @@ function createRun(renderer:T.WebGLRenderer):SetInstance{
   const s=new Studio(renderer);
   const pages=[ticket(0),ticket(1),ticket(2),ticket(3)];
   const belts=conveyor(s,pages),gates=portal(s),vortex=tunnel(s);
+  const projector=flyingPress(s);
   const skybox=sky(s,renderer);
   const flight=paperFlight(s);
   const dot=dome(s.world,s.dotPaint,[0,1,0],.528,64);
@@ -383,7 +408,8 @@ function createRun(renderer:T.WebGLRenderer):SetInstance{
     const {beat:b,kick:k}=f;
     const lift=smooth(449,451,b);
     const transition=smooth(459,461,b);
-    const roll=3.56*(b-440)+.32*sin(b*PI)+.132*(b-440)**2;
+    const travel=pressBeat(b);
+    const roll=3.56*(travel-440)+.32*sin(travel*PI)+.132*(travel-440)**2;
     const t=b-460;
     const floor=.528+.56*abs(sin(PI*(b-440)*.5));
     const release=smooth(459,460,b);
@@ -405,7 +431,7 @@ function createRun(renderer:T.WebGLRenderer):SetInstance{
     s.key.intensity=1.65-transition*.38;
     fill.intensity=.15+transition*.98;
     s.dotPaint.emissive.setRGB(.027+transition*.205,.009+.012*transition,.003);
-    belts(b,roll);gates(b);vortex(b);
+    belts(b,roll,travel);gates(b);vortex(b);projector(f);
     if(b<444){
       const p=ramp(440,444,b);
       const eyeX=(1.28-2.43*p)*(1-smooth(442,443.5,b));

@@ -1,11 +1,13 @@
 import * as T from 'three';
+import {condition} from './imprint';
+import {clauses} from '../defense/copy';
 import type {FrameState} from '../../types';
 import {beatAt,lyrics,lerp,ramp,smooth,hash,clamp,mod} from '../../time';
 import {group,box,weld,flat,mesh,dome,cylinder,Studio,TAU,PI,XYZ,paint,texture,print} from '../vinyl/studio';
 import {spark,arrow,red,bone,ink,blue,yellow,plain,line,dot} from '../../art/draw';
 
 const {sin,cos,exp,abs}=Math;
-const words=['通常来说','大体而言','在合理范围上',''];
+const words=['通常来说','大体而言','在合理范围上'];
 const tone=[bone,yellow,'#75efed','#ff9cba'];
 const tapePitch=2.34,tabWidth=4.93, tabHeight=2;
 
@@ -25,14 +27,7 @@ function stock(k:number,q:number){
    plain(c,'0'+(k+1),770,68,44,fg,'mono');
    spark(c,838,64,29,red,0,9,.64);
    line(c,278,64,716,64,fg,4);
-   if(word)plain(c,word,493,211,Math.min(174,713/word.length),fg);
-   else{
-    c.setLineDash([]);
-    for(let i=0;i<5;i++){
-     const x=202+i*147;dot(c,x,211,64,fg);
-     arrow(c,x,168,PI/2,86,21,bg);
-    }
-   }
+   plain(c,word,493,211,Math.min(174,713/word.length),fg);
    for(let i=0;i<18;i++)line(c,134+40*i,348,164+40*i,348,fg,5);
  },312);
  const mat=print(tex);mat.emissiveMap=tex;mat.emissive.setScalar(.11);return mat;
@@ -59,7 +54,15 @@ export function makeLine(s:Studio){
  for(let i=-19;i<=19;i++)cylinder(bed,s.steel,[0,-.299,i],.286,5.22,12).rotation.z=PI/2;
  weld(bed);
  const stocks=words.map((_,k)=>[0,1,2,3].map(m=>stock(k,m)));
+ // The centre belt delivers 01–05. The two outer runs add 06–09 and 10–13.
+ const proofs=clauses.map((_,i)=>{
+   const tex=texture(1024,c=>{
+     c.scale(1,2.5);condition(c,i,i%2?'#88ecfa':bone);
+   },416);
+   const mat=print(tex);mat.emissiveMap=tex;mat.emissive.setScalar(.11);return mat;
+ });
  const plane=new T.PlaneGeometry(tabWidth,tabHeight).rotateX(-PI/2);
+ const reverse=[4,3,0,1,2];
  const taps=[1,2,0,3,2,3,2,3,1,3,0,3,1,3,2,3,0,3];
  const tabs=Array.from({length:taps.length},(_,j)=>{
   const o=mesh(frame,plane,stocks[j%3][j%4]);o.castShadow=false;return o;
@@ -153,10 +156,14 @@ export function makeLine(s:Studio){
   for(let j=0;j<tabs.length;j++){
    const tab=tabs[j],pos=mod(j+advance,taps.length)-10;
    tab.position.set(0,.018,pos*tapePitch);
-   tab.material=stocks[taps[j]][j%4];
+   if(taps[j]===3){
+     // Lay 05 and 04 in the second pass, then let 01 repeat in close-up.
+     const proof=mod((9-j)/2,5);
+     tab.material=proofs[again?reverse[proof]:proof];
+   }else tab.material=stocks[taps[j]][j%4];
    for(const {cards,d} of twins){
     cards[j].position.set(0,.018,(mod(j+advance*1.1+d*.32,taps.length)-10)*tapePitch);
-    cards[j].material=stocks[j%2?mod(1-j+d,3):3][(j+1)%4];
+    cards[j].material=j%2?stocks[mod(1-j+d,3)][(j+1)%4]:proofs[(d<0?5:9)+mod((10-j)/2,4)];
    }
   }
   for(const {axle,d,g} of twins){

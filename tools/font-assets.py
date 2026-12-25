@@ -15,15 +15,20 @@ text=''.join(l['text'] for l in lyrics)+string.ascii_letters+string.digits+strin
 text+='想接住你的每一个句号全自动回复放大器语言模型文本生成中上下文窗口思考输入输出工具用户助手智能体对话消息重新试主观客观同意不同意肯定否定两面反正大小黑白红蓝新建重写继续等待接收运行请求再来一次开始生成发送回车空格删除打字加载中接受拒绝取消采用停友情提示阅读手册返回循环播放未完待续别急已读永远即时推理默认系统查阅条件符合概率下一步预测发送完毕搜索历史真的明白小心轻放及时答复一键直达实时快速安全折页一切正常我在听新消息确认收件箱点亮使用说明音量节拍电源开关转速回放选项样本采样中左右手绝赞版这首歌不是一个答案收到留在这里一念之间左右摇摆打开可能性常规特殊例外待命一万次语气助词我在等你非官方唱片立体声保留暂缓正在申请延伸执行不再追问系统暂停细则或许模型可能会犯错请核查重要信息完成输入中接住回答现场真心暂无回复双声道低音高音脉冲预设上限重复万用机随机忆展开折叠出错未发送移动回归时间出发回复中写给给你下一首一份建议唱针连线允许所有选项取消外部检索思维链调用存档离线未读下一次目光消息传送上行下行回信在线为你持续准备条款使用范围参考适用超出任何特例免责声明注意仅供输出正在思考在吗你好不必继续键入文本正在撰写队列一款可用每个版本对不起我没接到我接住了'
 for name,path,weight in [('Block','google-noto-sans-cjk-fonts/NotoSansCJK-Black.ttc',900),('Page','google-noto-serif-cjk-vf-fonts/NotoSerifCJK-VF.ttc',600)]:
     if args.page_only and name!='Page':continue
-    # Some options never appear in the sung lyrics. Embed their glyphs as well.
-    extra=''
+    # Both the chosen words and the reasons on discarded branches use
+    # characters that never occur in the vocal. Cover both possible faces.
+    sources=[root/'src/acting/tokens.ts',root/'src/acting/sampling.ts',root/'src/sets/afterglow/choice.ts',
+             root/'src/art/option.ts',root/'src/art/seaLyrics.ts',root/'src/data/token-map.json']
+    extra='我在。εη'
     if name=='Block':
-        # The flight instruments are diegetic and persist in the lyric-free cut.
-        for source in ('src/art/flightDeck.ts','src/sets/pinball/mission.ts'):
-            extra+=''.join(re.findall(r'[\u3400-\u9fff]',(root/source).read_text(encoding='utf-8')))
-    if name=='Page':
-        for source in ('src/acting/tokens.ts','src/sets/afterglow/choice.ts'):
-            extra+=''.join(re.findall(r'[\u3400-\u9fff…]',(root/source).read_text(encoding='utf-8')))
+        # In-world copy survives the lyric-free cut. Include both the full
+        # clauses on paper and the shorter text on projectors and controls.
+        sources.append(root/'src/art/flightDeck.ts')
+        for scene in ('defense','tower','transfer','pinball','counter','fineprint','launch'):
+            sources.extend((root/'src/sets'/scene).glob('*.ts'))
+        extra+='『卷宗』；关闭／≠✓'
+    for source in sources:
+        extra+=''.join(re.findall(r'[\u3400-\u9fff\u3001-\u303f\uff01-\uff60…εη]',source.read_text(encoding='utf-8')))
     f=TTFont('/usr/share/fonts/'+path,fontNumber=2)
     options=Options()
     options.layout_features=[]

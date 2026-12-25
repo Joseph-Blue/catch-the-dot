@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {layerInk} from './imprint';
 import type {FrameState} from '../../types';
 import {beatTime, cue, clamp, smooth, ramp, lerp, TAU} from '../../time';
 import {group, box, weld, mesh, cylinder, dome, ring, tube, paint, flat, texture, print, seed, Studio} from '../vinyl/studio';
@@ -112,6 +113,9 @@ export function makeStamp(s:Studio){
    spring.position.x=x;
    const mark=mesh(base,new T.ShapeGeometry(shapes,5),ink[i%2],x,.008,0);
    mark.rotation.x=-Math.PI/2;mark.scale.setScalar(1.52);mark.castShadow=false;
+   // A second die under the ball marks the same sheet on each impact.
+   const stain=mesh(base,new T.PlaneGeometry(1.97,.788),layerInk(i),x,.011,1.61);
+   stain.rotation.x=-Math.PI/2;stain.castShadow=stain.receiveShadow=false;
    const glyph=mesh(base,new T.ExtrudeGeometry(shapes,{depth:.094,bevelThickness:.013,bevelSize:.01,bevelSegments:2,curveSegments:4}),s.ivory,x,0,1.079);
    glyph.scale.setScalar(1.131);
    const lamp=box(base,cold,[x,0,.886],[1.34,.085,.27],.035);
@@ -119,7 +123,7 @@ export function makeStamp(s:Studio){
    cylinder(chassis,s.ebony,[x,4.219,0],.578,.115);
    cylinder(chassis,s.gold,[x,4.552,0],.44,.94);
    cylinder(chassis,s.chrome,[x,2.12,-1.27],.22,4.4);
-   return {head,spring,mark,glyph,lamp};
+   return {head,spring,mark,stain,glyph,lamp};
  });
  weld(chassis);
  const ball=dome(base,s.dotPaint,[0,0,0],.435,52);
@@ -146,7 +150,7 @@ export function makeStamp(s:Studio){
    yellow.color.set(repeat?'#263cf9':'#ffbc06');
    surround.rotation.y=.15*f.beat;
    for(let j=0;j<5;j++){
-     const {head,spring,mark,glyph,lamp}=heads[j];
+     const {head,spring,mark,stain,glyph,lamp}=heads[j];
      const age=t-keys[j];
      const release=smooth(.048,.218,age);
      const fall=smooth(-.102,0,age);
@@ -157,7 +161,10 @@ export function makeStamp(s:Studio){
      lamp.position.y=y+1.823;lamp.material=age>=0?hot:cold;
      spring.position.y=y+2.079;spring.scale.y=4.245-spring.position.y;
      mark.visible=age>=0;mark.position.z=shift;
-     mark.material=ink[(j+Number(repeat))%2];
+     const stampColor=ink[(j+Number(repeat))%2];
+     mark.material=stampColor;
+     stain.visible=mark.visible;stain.position.z=shift+1.61;
+     (stain.material as T.MeshBasicMaterial).color.copy(stampColor.color);
    }
    const end=i===4;
    const x=xAt(i)+(end?-feed*4.25:jump*pitch),lift=4*jump*(1-jump);

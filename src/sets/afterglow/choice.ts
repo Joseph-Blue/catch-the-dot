@@ -5,27 +5,43 @@ import {V, rng, ease, lerp, progress} from './helpers';
 import {makeBeacon} from './beacon';
 import {font,at,spark,type Ctx} from '../../art/draw';
 import tokens from '../../data/token-map.json';
-import {distribution,spoken,type Candidate} from '../../acting/tokens';
+import {spoken} from '../../acting/tokens';
+import {distribution,gates,type Candidate} from '../../acting/sampling';
 
-type Cue={
+type Word=keyof typeof tokens.candidates;
+type Layout={
   start:number, leave:number, arrive:number, sing:number, out:number, line:65|76|78, word:number,
-  paths:[keyof typeof tokens.candidates,keyof typeof tokens.candidates,keyof typeof tokens.candidates],
-  initial:number[], final:number[]
+  paths:[Word,Word,Word],initial?:[number,number,number]
 };
+// Pin every suggestion to a physical lamp, independently of its rank.
+// Derive the printed IDs and weights from the same score as the lyric.
+function prepare(cue:Layout){
+  const {options,text,id,rule}=spoken[cue.line][cue.word];
+  const ids=cue.paths.map(w=>tokens.candidates[w].map(p=>p.id).join('+'));
+  const final=cue.paths.map(w=>{
+    const option=options.find(([name])=>name===w);
+    if(!option||tokens.candidates[w].map(p=>p.text).join('')!==w)
+      throw Error('Invalid beacon at '+cue.start+' / '+w);
+    return option[1];
+  });
+  if(new Set(cue.paths).size!==3||cue.paths[1]!==text||ids[1]!==id)
+    throw Error('Invalid token choice at '+cue.start);
+  return {...cue,ids,rule,final,initial:cue.initial??final};
+}
+type Cue=ReturnType<typeof prepare>;
 // The water and moon reveals belong to the pauses between sentences.
 // Mid-phrase, the instant 在 is sung the beacons take over its three rows.
 const atSea=spoken[65][0],inFlight=spoken[76],byMoon=spoken[78][0];
 export const beaconCues:readonly Cue[]=[
- {start:213.47,leave:215.51,arrive:atSea.start,sing:atSea.start,out:216.03,line:65,word:0,paths:['其实','没','谢谢'],initial:[57,14,29],final:[13,79,8]},
- {start:inFlight[2].start,leave:240.94,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,paths:['想','等','陪'],initial:[51,31,18],final:[53,41,6]},
- {start:250.84,leave:252.78,arrive:253.2,sing:byMoon.start,out:253.26,line:78,word:0,paths:['我们','我','就'],initial:[32,26,42],final:[16,76,8]}
+  prepare({start:213.47,leave:215.51,arrive:atSea.start,sing:atSea.start,out:216.03,line:65,word:0,paths:['谢谢','没关系','抱歉']}),
+  prepare({start:inFlight[2].start,leave:240.94,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,paths:['想','等','陪'],initial:[51,31,18]}),
+  prepare({start:250.84,leave:252.78,arrive:253.2,sing:byMoon.start,out:253.26,line:78,word:0,paths:['抱歉','我','再见']})
 ];
-for(const cue of beaconCues){
-  const {options}=spoken[cue.line][cue.word];
-  if(cue.paths.some((w,i)=>tokens.candidates[w].length!==1||
-        !options.some(([name,weight])=>name===w&&weight===cue.final[i]))||
-    tokens.candidates[cue.paths[1]][0].id!==tokens.lines[cue.line][cue.word].id)
-    throw Error('Invalid token choice at '+cue.start);
+// Camera slots never reorder. On the water one cut severs both high
+// choices. Under the moon the two rejected answers go dark in sequence.
+function rejectTime(c:Cue,index:number){
+  const at=c.line===65?gates.xtc:index===0?gates.apology:gates.farewell;
+  return lerp(c.start,c.leave,at);
 }
 const blue='#bbebff', gold='#ffdf98';
 function spray(index:number){
@@ -81,15 +97,13 @@ export function choices(){
     group.visible=!!cue;
     if(!cue)return;
     const space=cue.line===76,water=cue.line===65;
-    const a=t-cue.start,delay=cue.leave-cue.start;
-    const s=space?ease(.13,.31,a):ease(.19,.96,a/delay);
-    const w=cue.initial.map((v,i)=>Math.round(lerp(v,cue!.final[i],s)));
+    const a=t-cue.start,phase=progress(cue.start,cue.leave,t);
+    const {initial,final}=cue;
+    const w=initial.map((v,i)=>Math.round(lerp(v,final[i],ease(.13,.31,a))));
     w[1]=100-w[0]-w[2];
-    // These three choices are arranged in space, not in rank order.
-    // Apply the same rule to their changing weights without swapping lamps.
-    const shares=distribution(cue.paths.map((word,i)=>[word,w[i]]));
+    const shares=distribution(cue.paths.map((word,i)=>[word,w[i]]),cue.rule,phase);
     const d=camera.position.distanceTo(ball);
-    const lock=ease(cue.leave-.20,cue.leave,t);
+    const lock=space?ease(cue.leave-.20,cue.leave,t):ease(0,.21,t-rejectTime(cue,2));
     const rejected=ease(cue.leave-(water?.03:.055),cue.leave+(water?.20:.08),t);
     const camRight=V(1,0,0).applyQuaternion(camera.quaternion);
     const camUp=V(0,1,0).applyQuaternion(camera.quaternion);
@@ -105,7 +119,11 @@ export function choices(){
       light.alpha=(1-dim)*(selected?1:1-rejected);light.lock=selected?lock:0;
       const life=arrive*light.alpha;
       const scale=space?d*.047:water?.51:.422;
-      body.scale.setScalar(Math.max(.0001,scale*life*(1+.12*light.lock)));
+      const extinguish=!space&&light.reason?ease(0,.21,t-rejectTime(cue,i)):0;
+      // The strongest light gets a head start before XTC reverses it.
+      const lead=water&&i===0?.17*ease(.18,.54,a)*(1-extinguish):0;
+      const surge=space?0:light.lock*(1-light.lock);
+      body.scale.setScalar(Math.max(.0001,scale*life*(1+lead+.12*light.lock+.19*surge-.12*extinguish)));
       if(space){
         const angle=[2.85,.23,-.44][i]+.092*(t-240.3);
         body.position.copy(ball).addScaledVector(camRight,Math.cos(angle)*d*.422).addScaledVector(camUp,d*Math.sin(angle)*.391);
@@ -118,17 +136,20 @@ export function choices(){
       light.pt.copy(body.position).project(camera);
       const tip=V(0,.89*body.scale.x,0).applyQuaternion(body.quaternion).add(body.position);
       u.home.value.copy(ball);u.waypoint.value.copy(tip);
-      u.control.value.copy(tip).lerp(ball,.5).addScaledVector(camUp,(i-1)*(space?.15*d:.55)+(space?0:water?1.19:1.16));
+      u.control.value.copy(tip).lerp(ball,.5).addScaledVector(camUp,(i-1)*(space?.15*d:.55)+(space?0:water?1.19:.89));
       u.time.value=a;u.level.value=light.weight*.01;u.heat.value=light.lock;
-      u.wave.value=space?1.09*ease(0,.19,a-.018*i):1.09*ease(0,.59,a-.064*i);
-      u.height.value=h;u.size.value=space?d*.113:1;u.fade.value=light.reason?0:life*(space?4.4:4.1);
+      u.wave.value=space?1.09*ease(0,.19,a-.018*i):1.09*ease(0,.59,a-.064*i)*(1-extinguish);
+      u.height.value=h;u.size.value=space?d*.113:1;
+      u.fade.value=life*(space?(light.reason?0:4.4):4.1*(1-extinguish));
     }
   }
-  // Only the chosen glyph leaves the scene. It reaches the line on the
+  // The selected phrase flies intact. Its characters land together on the
   // syllable, except for 我, which hangs over the cut to the moonlit closeup.
   function deliver(c:Ctx,key:Cue,t:number,px:number,py:number){
     const space=key.line===76,water=key.line===65;
-    const dx=water?714:space?1159:212,dy=water?242:space?900:482;
+    // Share the optical centre of the first three glyphs with seaLyrics.
+    const waterGap=77*1.18;
+    const dx=water?960-(3*waterGap+77*.48)/2:space?1159:212,dy=water?242:space?900:482;
     // The short flight of 等 has just fifteen frames to cross the sky.
     // Ramp in and out, keeping its middle travel below one glyph per frame.
     const u=progress(key.leave,key.arrive,t),ramp=.15;
@@ -158,18 +179,23 @@ export function choices(){
     c.textBaseline='alphabetic';c.textAlign='center';c.font=font(size,'Page');
     c.strokeStyle='#1f1737';c.lineWidth=4;c.lineJoin='round';
     c.shadowColor='#170c29';c.shadowBlur=12*scale;
-    const text=key.paths[1];
-    c.strokeText(text,0,size*.366);
+    const text=key.paths[1],pitch=water?lerp(63*1.08,waterGap,q):0;
+    const start=-(text.length-1)*pitch*.5;
+    for(let j=0;j<text.length;j++)c.strokeText(text[j],start+j*pitch,size*.366);
     c.fillStyle='#fff1b9';
     c.shadowColor='#ffac43';c.shadowBlur=(9+12*flight)*scale;
-    c.fillText(text,0,size*.366);
-    spark(c,size*.57,-size*.42,13*flight,'#ffeda0',q*1.7);
+    for(let j=0;j<text.length;j++)c.fillText(text[j],start+j*pitch,size*.366);
+    spark(c,-start+size*.57,-size*.42,13*flight,'#ffeda0',q*1.7);
     c.restore();
   }
   function labels(c:Ctx,t:number){
     const key=beaconCues.find(k=>t>=k.start&&t<Math.max(k.sing,k.out));
     if(!key)return;
     const space=key.line===76,water=key.line===65;
+    // Lift the moon labels into the space vacated by their IDs, so the
+    // returning golden trail never runs through the farewell.
+    const moon=key.line===78;
+    const lift=moon?ease(key.start+.12,rejectTime(key,0),t):0;
     const strike=ease(key.leave-.10,key.leave+.045,t);
     const release=key.leave+(space?.032:.048);
     c.save();
@@ -179,15 +205,17 @@ export function choices(){
     if(cue)for(let i=0;i<3;i++){
       const {pt,alpha:visibility,weight,lock,reason}=lights[i];
       const filtered=reason!==null;
-      if(visibility<.02)continue;
-      const token=tokens.candidates[key.paths[i]][0];
+      // Keep the flight origin valid while the selected lamp dims underneath.
+      if(i!==1&&visibility<.02)continue;
+      const word=key.paths[i],id=key.ids[i];
+      const cross=space?strike:filtered?ease(0,.165,t-rejectTime(key,i)):0;
       const x=(pt.x+1)*960,y=(1-pt.y)*540;
       const tx=water?x+106:space?x+(i===0?-126:126):x;
       // Clear the top edge while the overhead camera settles onto the boat.
-      const ty=water?y-30+36*(1-ease(140,220,y)):space?y-29:y-235;
+      const ty=water?y-30+36*(1-ease(140,220,y)):space?y-29:y-235-(i===2?58:34)*lift;
       const selected=i===1,zoom=1+.08*lock;
       if(selected){
-        px=water?tx+31.5*zoom:tx;py=ty-8*zoom;
+        px=water?tx+31.5*word.length*zoom:tx;py=ty-8*zoom;
         if(t>=release)continue;
       }
       at(c,tx,ty,0,zoom);
@@ -196,31 +224,39 @@ export function choices(){
       const halo=c.createRadialGradient(water?45:0,0,10,water?45:0,0,space?148:120);
       halo.addColorStop(0,space?'#080926e8':'#0809266f');halo.addColorStop(1,'#0b0f3000');
       c.fillStyle=halo;c.fillRect(-180,-180,360,360);c.restore();
-      const tone=filtered?'#acabb2':lock>.36?gold:blue;
-      c.fillStyle=tone;
-      c.font=font(26,'mono');c.fillText('#'+token.id,0,-67);
+      const tone=filtered?(space?'#acabb2':'#c9c5d5'):lock>.36?gold:blue;
+      if(lift<1){
+        c.save();c.globalAlpha*=1-lift;
+        c.fillStyle=tone;
+        c.font=font(id.length>7?23:26,'mono');c.fillText('#'+id,0,-67-9*lift);
+        c.restore();
+      }
       c.font=font(63,'Page');
       if(!selected||t<key.leave){
-        c.fillStyle=filtered?tone:lock>.36?'#fff0bb':'#fffaff';c.fillText(token.text,0,-8);
+        c.fillStyle=filtered?tone:lock>.36?'#fff0bb':'#fffaff';c.fillText(word,0,-8);
       }
-      if(!selected&&strike>0){
-        const w=c.measureText(token.text).width+16;
-        c.fillStyle=tone;c.fillRect(water?-8:-w*.5,-9,w*strike,2.6);
+      if(!selected&&cross>0){
+        const w=c.measureText(word).width+16;
+        const start=water?-8:-w*.5,tip=start+w*cross;
+        c.fillStyle=tone;c.fillRect(start,-9,w*cross,2.6);
+        if(cross<1&&!space)spark(c,tip,-8,10*Math.sin(Math.PI*cross),'#fff1ce',cross*.42);
       }
       // Retire the whole distribution together as the selected token flies.
       // Keeping a lone percentage behind would display a partial total.
       if(t<key.leave){
         c.fillStyle=tone;
         if(reason){
-          c.font=font(26,'mono');
+          c.font=font(space?26:36,'Page');
           c.lineWidth=3.5;c.lineJoin='round';c.strokeStyle='#100e24e6';
-          c.strokeText(reason,0,54,154);
-          c.fillText(reason,0,54,154);
+          const wide=moon?252:water?172:154;
+          c.strokeText(reason,0,54,wide);
+          c.fillText(reason,0,54,wide);
         }else{
           c.font=font(39,'mono');c.fillText(weight+'%',0,55);
-          const left=water?0:-50;
-          c.fillStyle='#bdeaff42';c.fillRect(left,86,100,4);
-          c.fillStyle=tone;c.fillRect(left,86,weight,4);
+          const left=water?0:-50,width=water?152:100;
+          c.globalAlpha*=moon?1-ease(rejectTime(key,0),rejectTime(key,2),t):1;
+          c.fillStyle='#bdeaff42';c.fillRect(left,86,width,4);
+          c.fillStyle=tone;c.fillRect(left,86,weight*width/100,4);
         }
       }
       c.restore();

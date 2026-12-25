@@ -3,6 +3,7 @@ import type {FrameState,SetFactory} from '../../types';
 import {arc,hash,lerp,out,pop,ramp,smooth,TAU} from '../../time';
 import {Studio,blue,box,cylinder,dome,flat,group,ink,mesh,milk,paint,paper,print,red,ring,texture,tube,weld,yellow,type XYZ} from '../vinyl/studio';
 import {createLens} from './lens';
+import {promiseReader} from './reader';
 import {cabinet,carriage,collimator} from './chamber';
 import {font} from '../../art/draw';
 const {sin,cos,PI}=Math;
@@ -274,7 +275,7 @@ function measure(s:Studio){
 // axis. The measuring jaws release it into the next shot at a prescribed speed.
 function dissect(s:Studio){
  const root=group(s.world),core=group(root),mount=group(root),cage=group(root);
- const updateScope=collimator(root);
+ const updateScope=collimator(root),readout=promiseReader(s,root);
  const cyan=flat('#72f8ff'),white=flat('#fff8da');
  const rings=Array.from({length:3},(_,j)=>{
   const g=group(mount);
@@ -328,6 +329,7 @@ function dissect(s:Studio){
  function draw(f:FrameState,ball:T.Mesh){
   const b=f.beat,u=ramp(350.63,357.538,b),k=b-350.63;
   updateScope(b);
+  const reading=readout(f);
   const explode=pop((b-351.341)/1.58)*(1-smooth(355.114,356.749,b));
   const release=smooth(356.72,358.889,b);
   const y=release*release*yAtEnd(b)+.137*arc(smooth(356.64,359.156,b));
@@ -361,7 +363,9 @@ function dissect(s:Studio){
   const roll=.145*sin(k*.768)*(1-u);
   const r=lerp(.74+5.024*smooth(350.63,352.89,b)-1.537*smooth(353.18,356.641,b),end,release);
   const a=sin(PI*u)*.466*sin(k*.739);
-  s.aim([r*sin(a),r*.227*sin(k*.873)*(1-u),r*cos(a)],[0,0,0],lerp(44.82+explode*6.89,39,release),roll,.869,(.187+.374*arc(u))*(1-release),p);
+  // Stop the lens down while both the report and its specimen are in view.
+  const rush=(.187+.374*arc(u))*(1-release);
+  s.aim([r*sin(a),r*.227*sin(k*.873)*(1-u),r*cos(a)],[0,0,0],lerp(44.82+explode*6.89,39,release),roll,.869-.717*reading,rush*(1-.91*reading),p);
  }
  return {root,draw};
 }

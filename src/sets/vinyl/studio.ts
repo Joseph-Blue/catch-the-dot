@@ -83,7 +83,7 @@ export function annulus(c:CanvasRenderingContext2D,color:string,r:number,w:numbe
 }
 export function text(c:CanvasRenderingContext2D, str:string, px:number, color:string,x:number,y:number,weight=900){
   c.textAlign='center'; c.textBaseline='middle';
-  c.font=weight+' '+px+'px "Noto Sans CJK SC",sans-serif';
+  c.font=weight+' '+px+'px "Noto Sans CJK SC",Block,sans-serif';
   c.fillStyle=color; c.fillText(str,x,y);
 }
 
