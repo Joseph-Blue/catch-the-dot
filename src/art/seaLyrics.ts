@@ -1,6 +1,6 @@
 import {idxAt,lyrics,clamp,smooth,lerp} from '../time';
 import {at,bone,Ctx,font,white,box,dot} from './draw';
-import {spoken} from '../acting/tokens';
+import {distribution,spoken} from '../acting/tokens';
 import {beaconCues} from '../sets/afterglow/choice';
 import {option} from './option';
 import {thread} from './thread';
@@ -34,7 +34,7 @@ const prompts=stream.map(({i,token},j)=>{
   pickup?token.start-(i===61?.16:i===69?.27:.34):prev.token.start;
  // The travelling letter takes the place of its slate silhouette.
  const handoff=beacon?beacon.arrive-(i===65?.111:i===78?.14:.048):token.start;
- return {i,token,from,beacon,handoff};
+ return {i,token,from,beacon,handoff,rows:distribution(token.options)};
 });
 
 function closes(i:number) {
@@ -51,7 +51,7 @@ function closes(i:number) {
 }
 
 function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number,y:number){
- const {token,from}=prompt;
+ const {token,from,rows}=prompt;
  const inset=i<=64||i>=77;
  const rx=i===61?711:i===62?813:i<=64?1458:i<=76?1462:750;
  const ry=i===61?162:i<65?230:i<69?238:i<=76?897:i===77?165:230;
@@ -63,14 +63,14 @@ function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number
  const back=smooth(-Math.min(.225,duration*.61),0,t-token.start);
  at(c,rx+149,ry);shade(c,233,60,.76);c.restore();
  // Lay the dormant forks underneath the live signal at the common origin.
- for(let j=token.options.length-1;j>=0;j--){
-  const [word,q]=token.options[j];
-  const filtered=j>=token.keep,selected=!filtered&&word===token.text;
+ for(let j=rows.length-1;j>=0;j--){
+  const {word,percent}=rows[j];
+  const filtered=percent===null,selected=!filtered&&word===token.text;
   const row=ry+(j-1)*56;
   const k=selected?lock:0;
   const alpha=selected||filtered?1:1-lock*.19;
-  thread(c,dx,dy,rx-4,row,q*.01,1,selected?back:0,alpha,t-from,filtered);
-  option(c,rx,row,word,q,1,k,alpha,filtered);
+  thread(c,dx,dy,rx-4,row,(percent??0)*.01,1,selected?back:0,alpha,t-from,filtered);
+  option(c,rx,row,rows[j],k,alpha);
  }
 }
 

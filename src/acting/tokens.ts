@@ -5,9 +5,8 @@ export type Chosen={
  text:string,id:string,start:number,end:number,first:number,options:[string,number][],keep:number
 };
 
-// The score already supplies the top three, in descending order, as whole
-// percentages. Include the first row that reaches p, but leave the original
-// values intact so a dimmed row still shows its pre-filter probability.
+// The score supplies the top three as whole percentages. Include the first
+// row that reaches p. Only the retained mass is used for display.
 const topK=3,topPPercent=90;
 export function nucleusSize(options:Chosen['options']){
  let total=0,keep=0;
@@ -16,6 +15,36 @@ export function nucleusSize(options:Chosen['options']){
   keep++;
  }
  return keep;
+}
+
+export type Candidate =
+ | {word:string,percent:number,reason:null}
+ | {word:string,percent:null,reason:'超出 Top-p'|'超出 Top-k'};
+
+// The beacons have fixed positions. Rank a copy, then put the results back
+// in their original slots. Award leftover points in order of largest remainder.
+export function distribution(options:Chosen['options']):Candidate[]{
+ if(!options.length)return [];
+ const ranked=options.map(([word,weight],slot)=>({word,weight,slot}))
+  .sort((a,b)=>b.weight-a.weight);
+ const keep=nucleusSize(ranked.map(({word,weight})=>[word,weight]));
+ const active=ranked.slice(0,keep);
+ const mass=active.reduce((sum,row)=>sum+row.weight,0);
+ if(!(mass>0))throw Error('Empty candidate mass');
+ const result:Candidate[]=[];
+ const parts=active.map(({word,slot,weight})=>({
+  word,slot,percent:Math.floor(100*weight/mass),remainder:100*weight%mass
+ }));
+ const spare=100-parts.reduce((sum,row)=>sum+row.percent,0);
+ parts.sort((a,b)=>b.remainder-a.remainder);
+ parts.forEach(({word,slot,percent},j)=>{
+  result[slot]={word,percent:percent+(j<spare?1:0),reason:null};
+ });
+ for(let i=keep;i<ranked.length;i++){
+  const {word,slot}=ranked[i];
+  result[slot]={word,percent:null,reason:i>=topK?'超出 Top-k':'超出 Top-p'};
+ }
+ return result;
 }
 
 // Each row is ordered by probability. The word that survives is always

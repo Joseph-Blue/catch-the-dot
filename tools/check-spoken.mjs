@@ -14,7 +14,7 @@ const {outputFiles} = await build({
   platform: 'node', format: 'esm', bundle: true, write: false,
 });
 const source = Buffer.from(outputFiles[0].contents).toString('base64');
-const {spoken, nucleusSize} = await import('data:text/javascript;base64,' + source)
+const {spoken, nucleusSize, distribution} = await import('data:text/javascript;base64,' + source)
   .catch(err => { throw new Error('Cannot load spoken score: ' + err.message); });
 
 // Reaching exactly 90% retains the crossing row, never an extra one.
@@ -24,6 +24,28 @@ for (const [weights, expected] of [
 ]) {
   const options = weights.map((weight, i) => [String(i), weight]);
   assert.equal(nucleusSize(options), expected, 'Nucleus size at ' + weights);
+}
+
+// The input order is also the spatial order of the three beacons.
+const p = '超出 Top-p', k = '超出 Top-k';
+for (const [weights, expected] of [
+  [[91, 7, 2], [100, p, p]],
+  [[7, 90, 3], [p, 100, p]],
+  [[89, 7, 4], [93, 7, p]],
+  [[72, 18, 10], [80, 20, p]],
+  [[72, 17, 11], [72, 17, 11]],
+  [[13, 79, 8], [14, 86, p]],
+  [[53, 41, 6], [56, 44, p]],
+  [[16, 76, 8], [17, 83, p]],
+  [[40, 14, 16, 30], [46, k, 19, 35]],
+  [[33, 33, 1, 33], [34, 33, k, 33]],
+  [[3, 5, 90, 2], [p, p, 100, k]],
+]) {
+  const opts = weights.map((n, i) => Object.freeze([String(i), n]));
+  const actual = distribution(Object.freeze(opts));
+  assert.deepEqual(actual, expected.map((value, i) => typeof value === 'number'
+    ? {word: String(i), percent: value, reason: null}
+    : {word: String(i), percent: null, reason: value}), 'Distribution at ' + weights);
 }
 
 const lines = Array.from({length: 18}, (_, i) => 61 + i);
@@ -89,6 +111,23 @@ for (const line of lines) {
     assert(retained.some(([name]) => name === word.text), at + ' selected a filtered word');
     const mass = retained.reduce((sum, [, percent]) => sum + percent, 0);
     assert(mass >= 90 && mass - retained.at(-1)[1] < 90, at + ' non-minimal nucleus');
+    const rows = distribution(word.options);
+    assert.equal(rows.length, word.options.length, at + ' display rows');
+    let displayed = 0;
+    for (const [i, row] of rows.entries()) {
+      assert.equal(row.word, word.options[i][0], at + ' display order');
+      if (i >= word.keep) {
+        assert.equal(row.percent, null, at + ' excluded probability');
+        assert.equal(row.reason, p, at + ' excluded reason');
+      } else {
+        assert.equal(row.reason, null, at + ' retained reason');
+        assert(Number.isInteger(row.percent) && row.percent > 0, at + ' retained percentage');
+        assert(Math.abs(row.percent - weights[i] * 100 / mass) < 1, at + ' rounding');
+        displayed += row.percent;
+      }
+    }
+    assert.equal(displayed, 100, at + ' displayed total');
+    assert(rows.some(row => row.word === word.text && row.percent !== null), at + ' selection');
     sizes[word.keep - 1]++;
     if (word.options[0][0] !== word.text) secondChoices++;
     index = next;
