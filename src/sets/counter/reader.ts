@@ -1,12 +1,13 @@
 import * as T from 'three';
 import {smooth,TAU} from '../../time';
 import type {FrameState} from '../../types';
+import {fingerprint} from './fingerprint';
 import {makeHolo} from '../defense/holo';
 import {Studio,box,cylinder,dome,flat,group,ring,weld} from '../vinyl/studio';
 
 // A sliding readout on the near side of the collimator. The print travels
 // with the rotating head, including when the jaws close around the sample.
-export function promiseReader(s:Studio,parent:T.Group){
+export function fingerprintReader(s:Studio,parent:T.Group){
  const slide=group(parent,0,-.18,1.755),rail=group(slide);
  const pivot=group(slide),housing=group(pivot);
  const lens=flat('#ffb53f'),status=flat('#f26821');
@@ -35,8 +36,7 @@ export function promiseReader(s:Studio,parent:T.Group){
  weld(rail);weld(housing);
  rail.scale.set(1,.79,.79);housing.scale.setScalar(.79);
  slide.traverse(o=>{o.castShadow=false;});
- const hologram=makeHolo(pivot,{id:'02',tone:'amber',focus:'承诺',
-  lines:['「我会接住你」','是对未来的承诺，','并非既定事实。']});
+ const hologram=makeHolo(pivot,{id:'02',panel:fingerprint});
  return (f:FrameState)=>{
   const b=f.beat;
   slide.visible=b>351.52&&b<358.26;
@@ -49,7 +49,7 @@ export function promiseReader(s:Studio,parent:T.Group){
   const clamp=smooth(354.36,355.62,b)-smooth(356.02,356.78,b);
   slide.position.x=-1.159-.737*scan-.29*clamp+.37*release-3.7*(1-extend);
   pivot.rotation.y=.12+.43*turn;
-  lens.color.set('#fff6b6').multiplyScalar(.12+opened);
+  lens.color.set('#acdeff').multiplyScalar(.12+opened);
   status.color.set('#ff8d21').multiplyScalar(.24+opened*(1+.25*f.kick));
   const near=smooth(353.85,355.1,b)-smooth(355.36,356.9,b);
   const width=.98+1.27*scan-.27*release-.152*near;

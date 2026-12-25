@@ -3,6 +3,7 @@ import {Studio,box,mesh,group,paint,flat,texture,dome,weld,lerp3,XYZ} from '../v
 import {arc,clamp,frac,idxAt,lerp,lyrics,ramp,smooth,TAU} from '../../time';
 import {at,dot,ink,red,plain,spark,white,Ctx} from '../../art/draw';
 import {airmail} from './airmail';
+import {receipt} from './receipt';
 import {rain} from './rain';
 import {computerWorld} from './desktop';
 import {detailShot} from './letter';
@@ -209,6 +210,7 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
  const pageMap=texture(768,stampPage,960);
  const paper=new T.MeshStandardMaterial({map:pageMap,roughness:.83,side:T.DoubleSide});
  const ride=airmail(s,w,paper,g=>folder(s,g,1,true));
+ const handoff=receipt(s,renderer);
  const files=Array.from({length:4},()=>mesh(desk,sheetBuffer(),paper));
  const ruby=dome(desk,s.dotPaint,[0,1,1],.168,36);
  const copies=Array.from({length:9},(_,i)=>{
@@ -228,14 +230,19 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   const t=beat-232;
   const escape=smooth(30,34,t);
   sky.time.value=t*.089;sky.night.value=smooth(26,39,t);sky.rise.value=smooth(34,46,t);
-  computer(t);
+  const minimizing=handoff.begin(f);
   animateRain(f);
   incoming.visible=t<1.76;outgoing.visible=t>=30;
-  if(ride(t)){
+  const flight=ride(t,minimizing);
+  if(flight){
+   computer(t,false);
    desk.visible=false;
    for(const o of copies)o.visible=false;
-   s.draw(renderer,f);return;
+   if(!minimizing){s.draw(renderer,f);return}
+   handoff.capture(f,flight.ball);
+   flight.world.visible=false;
   }
+  computer(t,true);
   // Leave the last letter in mid-flight. Its onward movement continues
   // in the glider shot, and the recipient catches it only after that ride.
   const boarding=t>=10&&t<11.97;
@@ -313,7 +320,8 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
    atPoint=[.07,-.16*track*(1-pull),.2];fov=43+track*(1-pull)*1.46;
   }
   s.aim(eye,atPoint,fov,roll,blur,rush);
+  if(minimizing)handoff.arrive(f,ruby);
   s.draw(renderer,f);
  }
- return {draw,dispose(){s.dispose()}}
+ return {draw,dispose(){handoff.dispose();s.dispose()}}
 }

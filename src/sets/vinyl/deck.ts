@@ -443,12 +443,28 @@ export function makeDeck(s:Studio){
       s.aim(lerp3(eye,[-2.6,9.67,4.4],join),lerp3(target,next,join),
         mix(52-7*u,46.3,join),mix(.44-.64*u,.12+.167*theta,join),
         mix(1.41,.75,join),mix(.064,.09+f.kick*.18,join),lerp3(lerp3(pos,target,ease(u)),next,join));
-    }else if(shot==='scratch'){
-      const reverse=b>171;
-      s.aim(lerp3(reverse?[3.57,5.31,2.24]:[-2.6,9.67,4.4],reverse?[-2.27,8.224,1.41]:[1.15,6.27,1.99],smooth(u)),[.32,0,.02],47-.7*pulse,.12+.167*theta,.75,.09+f.kick*.18);
-    }else if(shot==='stylus'){
-      const dir=b>179?1-u:u;
-      s.aim(lerp3([-.913,1.13,3.4],[3.84,.84,3.03],smooth(dir)),[1.95,.25,1.03],35+4*cos(dir*TAU),-.24+.44*dir,2.46,.08);
+    }else if(shot==='scratch'||shot==='stylus'){
+      // Drop to the groove, then lift with the red ball on the next scratch.
+      // Keep the second, reverse pass over the cartridge at its original height.
+      const back=b>=170;
+      const wide=smooth(back?range(b,172,176):range(b,164,168));
+      const high=back?lerp3([3.57,5.31,2.24],[-2.27,8.224,1.41],wide)
+        :lerp3([-2.6,9.67,4.4],[1.15,6.27,1.99],wide);
+      const dir=b>=180?1-u:range(b,168,172);
+      const low=lerp3([-.913,1.13,3.4],[3.84,.84,3.03],smooth(dir));
+      const dip=b>=180?1:smooth(range(b,167.01,168.96))*(1-smooth(range(b,171.25,173.18)));
+      // Give the two upward bounces some headroom during the pullback.
+      const lift=smooth(range(b,170.76,171.45))*(1-smooth(range(b,172.41,173.14)))*(1-.46*dip**3);
+      const target=lerp3([.32,0,.02],[1.95,.25,1.03],dip);
+      const eye=lerp3(high,low,dip);
+      // Lead the descending arm slightly so the cartridge holds its screen position.
+      const lead=back?0:4*dip*(1-dip);
+      target[0]+=.53*lead-.31*lift;
+      target[1]+=.23*lift+.13*lead;
+      target[2]-=.2*lift;
+      s.aim(eye,target,
+        mix(47-.7*pulse,35+4*cos(dir*TAU),dip)+5.7*lift,mix(.12+.167*theta,-.24+.44*dir,dip),
+        mix(.75,2.46,dip),mix(.09+f.kick*.18,.08,dip));
     }else if(shot==='label'){
       s.aim([.18,2.78+.24*sin(u*TAU),.94],[0,.05,0],39+12*u,-.11+.07*sin(b*2),1.63,.08);
     }else if(shot==='sleep'){

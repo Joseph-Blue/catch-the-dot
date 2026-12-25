@@ -78,25 +78,29 @@ function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number
 // Keep the numbers stationary as the bracket grows. Draw a separator only
 // after its right neighbour exists, never a preview of a future choice.
 function labels(c:Ctx,a:Chosen,done:number,t:number,w:number,gap:number,x:number,y:number){
- const compact=a.steps.some(s=>!s.text);
- const size=compact?18:21;
+ const ids=a.steps.map(step=>String(step.id));
+ // Fit the completed sequence once. On a short first syllable the opening
+ // bracket stays below that syllable, even if the next ID spans two glyphs.
+ const run=(a.text.length-1)*gap,rail=run+w*.98;
+ const cells=ids.join(', ').length+2;
+ const size=clamp(Math.round(rail/(cells*.6)),18,21);
  c.font=font(size,'mono');
- c.lineWidth=3;c.strokeStyle='#160f35d1';
- const centres=a.steps.map((s,j)=>compact?x+gap*.5+[-56,4,57][j]:
-   x+(s.first-a.first+(s.text.length-1)*.5)*gap);
+ const mono=c.measureText('0').width,cell=Math.min(mono,rail/cells);
+ const head=(a.steps[0].text.length-1)*gap;
+ const origin=x+Math.min(run-cells*cell,head+w*.12-(ids[0].length+2)*cell)*.5;
+ c.translate(origin,y);c.scale(cell/mono,1);
+ c.lineWidth=3;c.strokeStyle='#160f35d1';c.textAlign='left';
+ let pen=0;
+ function write(text:string,color:string){
+  c.fillStyle=color;c.strokeText(text,pen,0);c.fillText(text,pen,0);
+  pen+=text.length*mono;
+ }
  for(let j=0;j<done;j++){
-  const step=a.steps[j],at=centres[j];
-  const age=t-step.at,hot=1-smooth(.12,.42,age);
-  const id=String(step.id);
-  if(j){
-   const prev=centres[j-1],extra=(String(a.steps[j-1].id).length-id.length)*size*.15;
-   const dotX=.5*(prev+at)+extra;
-   c.fillStyle=hot>.2?'#ffda87':'#b4d8f0';
-   c.strokeText('·',dotX,y);c.fillText('·',dotX,y);
-  }
-  c.fillStyle=hot>.2?'#ffe199':'#c6edff';
-  const width=compact?size*.6*id.length:step.text.length*w*.98;
-  c.strokeText(id,at,y,width);c.fillText(id,at,y,width);
+  const hot=smooth(.12,.42,t-a.steps[j].at)<.8;
+  const tint=hot?'#ffda87':'#b4d8f0';
+  write(j?', ':'[',tint);
+  write(ids[j],hot?'#ffe199':'#c6edff');
+  if(j===done-1)write(']',tint);
  }
 }
 

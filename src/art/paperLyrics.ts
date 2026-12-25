@@ -9,6 +9,7 @@ import {seaLyrics} from './seaLyrics';
 function beltShadow(c:Ctx,b:number){
  const crane=smooth(410.4,412.92,b);
  at(c,960,942-30*crane,0,830,143+76*crane);
+ c.globalAlpha*=smooth(.04,.49,b-(b>=424?424:408));
  const shade=c.createRadialGradient(0,0,0,0,0,1);
  shade.addColorStop(0,'#0c1131e8');
  shade.addColorStop(.45,'#0c1131dc');

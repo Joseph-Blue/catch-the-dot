@@ -3,12 +3,10 @@ import {font, spark, line, type Ctx} from '../../art/draw';
 import {clamp, smooth} from '../../time';
 import type {FrameState} from '../../types';
 
-type Projection = {
-  lines: readonly string[];
-  id: string;
-  tone?: 'cyan'|'amber';
-  focus?: string;
-};
+type Projection = {id:string,tone?:'cyan'|'amber'} & (
+  | {lines:readonly string[],focus?:string}
+  | {panel:{height:number,paint:(c:Ctx)=>void}}
+);
 
 // Print the light mask once. The shield floats in a different focal plane
 // from the letters. The glint and the aperture are driven by film time.
@@ -36,11 +34,13 @@ export function makeHolo(parent:T.Object3D,opt:Projection){
   parent.add(root);root.add(light);
   root.visible=false;
   const width=1024;
-  const size=Math.min(91,797/Math.max(...opt.lines.map(l=>Array.from(l).length),1));
+  const lines='lines' in opt?opt.lines:[];
+  const size=Math.min(91,797/Math.max(...lines.map(l=>Array.from(l).length),1));
   const pitch=1.22*size;
-  const H=Math.round(Math.max(183,pitch*opt.lines.length+59));
+  const H='panel' in opt?opt.panel.height:Math.round(Math.max(183,pitch*lines.length+59));
   const height=H/width;
   const print=ink(width,H,c=>{
+    if('panel' in opt)return opt.panel.paint(c);
     const path=new Path2D();
     path.moveTo(4,32);path.lineTo(32,4);path.lineTo(927,4);path.lineTo(941,16);
     path.lineTo(997,16);path.lineTo(1020,39);path.lineTo(1020,H-32);
@@ -75,7 +75,7 @@ export function makeHolo(parent:T.Object3D,opt:Projection){
       }
     });
   });
-  const badge=ink(142,166,c=>{
+  const badge='panel' in opt?null:ink(142,166,c=>{
     c.translate(71,78);
     c.shadowColor=p.edge;c.shadowBlur=8;
     c.beginPath();c.moveTo(0,-69);c.lineTo(57,-48);c.bezierCurveTo(57,18,49,38,0,71);
@@ -109,8 +109,8 @@ export function makeHolo(parent:T.Object3D,opt:Projection){
     return panel;
   }
   const plate=face(print,1,height,0,3);
-  const emblem=face(badge,.139,.162,.018,4);
-  emblem.position.x=-.412;
+  const emblem=badge&&face(badge,.139,.162,.018,4);
+  if(emblem)emblem.position.x=-.412;
   // Wedge of light from a single emitter. The cone, lens bloom and two
   // bright outer rays all terminate in the same local-space socket.
   const volume=new T.ShaderMaterial({
@@ -145,6 +145,7 @@ export function makeHolo(parent:T.Object3D,opt:Projection){
     const width=.02+.98*open;
     light.scale.x=width;
     plate.material.opacity=smooth(.02,.35,x);
+    if(!emblem)return;
     emblem.material.opacity=smooth(.45,.8,x);
     emblem.rotation.y=.13*Math.sin(f.t*3.6);
     emblem.position.z=.021+.005*Math.cos(f.t*3.6);

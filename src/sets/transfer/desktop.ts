@@ -72,8 +72,8 @@ function crt(s:Studio,parent:T.Group){
  weld(disk);
  const glow=new T.PointLight(0x65daff,5.8,3.7,1.63);
  glow.position.set(6.48,-2.01,1.74);rig.add(glow);
- return (t:number)=>{
-  rig.visible=(t<11.97||t>=23.22)&&t<33.7;
+ return (t:number,show:boolean)=>{
+  rig.visible=show&&t<33.7;
   if(!rig.visible)return;
   const exit=smooth(30.28,33.65,t);
   rig.position.set(0,.05-exit*18,-2.04-exit*12.9);
@@ -120,5 +120,5 @@ function skyline(parent:T.Group){
 }
 export function computerWorld(s:Studio,parent:T.Group){
  const cabinet=crt(s,parent),town=skyline(parent);
- return (beat:number)=>{cabinet(beat);town(beat)};
+ return (beat:number,show:boolean)=>{cabinet(beat,show);town(beat)};
 }

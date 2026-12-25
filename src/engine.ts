@@ -4,6 +4,7 @@ import type {SetFactory,SetInstance} from './types';
 import {finish} from './art/finish';
 import {loadFonts} from './art/draw';
 import {scratchType} from './art/pop';
+import {openingCredits} from './sets/credits';
 import {createPiano} from './sets/piano';
 import {createTheatre} from './sets/theatre';
 import {createSling} from './sets/sling';
@@ -48,12 +49,13 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.NoToneMapping;
  const post=finish(renderer,width,height),c=post.c;
+ let credits:ReturnType<typeof openingCredits>|undefined;
  const instances=new Map<SetFactory,SetInstance>();
  function draw(seconds:number,captions=true){
   const f=frameState(clamp(seconds,0,DURATION-.001),width,height),{beat:b,section,t}=f;
   f.captions=captions;
   const make=b>=44&&b<50?createPiano:
-    b>=56&&b<68?createTheatre:
+    b>=55&&b<68?createTheatre:
     b>=80.4&&b<90.78?createSorter:
     b>=90.78&&b<100?createParcel:
     b>=176&&b<188?createGroove:
@@ -71,6 +73,9 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
    }
   }
   set.draw(f);
+  if(b>=36&&b<56){
+   (credits??=openingCredits()).draw(renderer,f);
+  }else if(credits){credits.dispose();credits=undefined}
   post.clear();
   const lifting=make===createReprise&&b>=364.75&&b<369;
   if(lifting)set.overlay?.(c,f);
@@ -98,5 +103,5 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
   else bare=true;
   post.render(f,false,bare&&!lifting,0,1-smooth(269.926,DURATION,t))
  }
- return {draw,dispose(){for(const set of instances.values())set.dispose();post.dispose();renderer.dispose()},stats(){return renderer.info.memory}};
+ return {draw,dispose(){credits?.dispose();for(const set of instances.values())set.dispose();post.dispose();renderer.dispose()},stats(){return renderer.info.memory}};
 }

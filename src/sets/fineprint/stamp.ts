@@ -200,5 +200,5 @@ export function makeStamp(s:Studio){
        [tx,.79+.17*run-.094*thump-.81*feed,tz],41.6+6.8*run-8*close-2.4*thump,.17-.35*run+.29*feed,1.19,.1*thump+.22*feed,[tx,1.31-.97*feed,tz]);
    }
  }
- return {base,draw};
+ return {base,draw,ball};
 }

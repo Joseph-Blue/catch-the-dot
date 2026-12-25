@@ -3,6 +3,7 @@ import * as T from 'three';
 import type {FrameState,SetInstance} from '../../types';
 import {V,free,ease,makeUniforms,progress as r,target,lerp} from './helpers';
 import {tables} from './tables';
+import {shore} from './shore';
 import {sea} from './sea';
 import {vessel} from './vessel';
 import {galaxy} from './galaxy';
@@ -87,63 +88,23 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
     ruby.position.copy(center).applyMatrix4(boat.matrixWorld);
     ruby.position.y+=.077+.039*Math.cos(phase*1.8);
     ruby.scale.setScalar(.397);
-    if(t<205.424){
-      const p=r(203.0765,205.424,t);
-      const eye=ruby.position.clone();
-      eye.y-=.045;
-      shot(eye,-.48+.21*p,.068-.072*p,2.13+.29*p,38,.684,.584+.049*p,-.047+.062*p);
-      light(.605,.117,.038);
-      u.aperture.value=.014;
-    }else if(t<208.675){
-      const p=r(205.424,208.675,t);
-      shot(V(.0,.59,0),-.115+.16*p,.16-.075*p,10.78+5.98*p,38,.744-.121*ease(.02,1,p),.634+.049*ease(.02,1,p),.016-.025*p);
-      light(.126,.141,.067);
-      u.aperture.value=.00046;
-    }else if(t<216.03){
-      const p=r(208.675,216.03,t);
-      const drift=1-ease(208.675,210.55,t);
-      shot(V(0,.34,0),-.53+.97*p,.916+.38*p,6.8+4.7*p+6.46*drift,39,
-        .309+.18*ease(.58,1,p)+.315*drift,.494+.177*drift+.036*ease(213.45,214.42,t),.08);
-      light(.12,.127,.061);
-      u.aperture.value=.003;
-      const ripple=(start:number)=>{const x=t-start;return x>0?Math.exp(-x*.61):0};
-      u.ring.value.set(-.64,.1,(t-210.4)*1.72,ripple(210.4)*2.62);
-      u.ring2.value.set(-.64,.1,(t-213.53)*2.91,ripple(213.53)*4.71);
-      // Cut down to the waterline on the first syllable, before the beacons.
-      if(t>=210.55&&t<213.45){
-        const arc=r(210.55,213.45,t);
-        // Peek over the near fold so the downward glance and blink stay visible.
-        ruby.position.y+=(.138+.02*ease(210.55,211.84,t))*(1-ease(212.08,213.45,t));
-        shot(V(-.24,.47,0),-1.11+.23*arc,.054-.085*arc,8.12-1.24*arc,30,.261+.0535*arc,.533-.019*arc);
-        light(.958,.123,.044);
-        u.aperture.value=.004;
+    if(t<229.013){
+      const lens=shore(t,ruby.position);
+      ruby.position.y+=lens.lift;
+      if(t>=216.03&&t<219.22){
+        const first=t<216.867;
+        const q=first?r(216.132,216.81,t):r(216.946,217.68,t);
+        ruby.position.y+=(first?.148:.201)*4*q*(1-q)+ruby.scale.y*hopLoad(t);
       }
-    }else if(t<219.22){
-      const p=r(216.03,219.22,t);
-      // Two short hops on 没关系, with a planted beat between them.
-      const first=t<216.867;
-      const q=first?r(216.132,216.81,t):r(216.946,217.68,t);
-      ruby.position.y+=(first?.148:.201)*4*q*(1-q)+ruby.scale.y*hopLoad(t);
-      shot(V(0,.6,0),.29-.29*p,.086+.091*p,8.86-1.85*p,42,.503+.017*ease(0,.69,p),.488+.173*ease(0,.69,p),-.046+.052*p);
-      light(.273,.128,.062);
-      u.aperture.value=.004;
-    }else if(t<222.49){
-      const p=r(219.22,222.49,t);
-      shot(V(-.42,.77,0),-.93+.71*p,.281-.26*p,4.94+.53*p,43,.482,.681,.088-.15*p);
-      light(.038,.092,.066);
-      u.aperture.value=.0062;
-    }else if(t<226.6217){
-      const p=r(222.49,226.6217,t);
-      ruby.position.y+=p*p*.87;
-      shot(V(0,.78+.76*p*p,0),-.116+.306*p,.378-.315*p,8.6+3.93*p,43,.54,.625,-.11+.17*p);
-      light(.497,.112,.071);
-    }else if(t<229.013){
-      const p=r(226.6217,229.013,t);
-      ruby.position.y+=.87+3.65*p*p;
-      shot(ruby.position,.27-1.27*p,.097-.7*p,4.612-.48*p,43,.5-.015*ease(.27,1,p),.553-.173*ease(.27,1,p),-.026-.67*p*p);
-      light(.14,.211,.059);
-      u.aperture.value=.0021;
-      u.white.value=ease(.88,1,p)*.65;
+      shot(lens.aim,lens.yaw,lens.tilt,lens.range,lens.fov,lens.x,lens.y,lens.roll);
+      light(lens.sun,lens.height,lens.radius);
+      u.aperture.value=lens.aperture;
+      if(t<219.22){
+        const ripple=(start:number)=>{const x=t-start;return x>0?Math.exp(-x*.61):0};
+        u.ring.value.set(-.64,.1,(t-210.4)*1.72,ripple(210.4)*2.62);
+        u.ring2.value.set(-.64,.1,(t-213.53)*2.91,ripple(213.53)*4.71);
+      }
+      u.white.value=ease(.88,1,r(226.6217,229.013,t))*.65;
     }else if(t<247.89){
       boat.visible=false;
       water.visible=false;

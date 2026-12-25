@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {condition} from './imprint';
+import {returnDrive} from './drive';
 import {clauses} from '../defense/copy';
 import type {FrameState} from '../../types';
 import {beatAt,lyrics,lerp,ramp,smooth,hash,clamp,mod} from '../../time';
@@ -37,6 +38,7 @@ export function makeLine(s:Studio){
  const base=group(s.world),frame=group(base),wing=group(base);
  const ultraviolet=paint('#101965',.29,.44),emission=flat('#6efef5');
  const bed=group(frame);
+ const turnDrive=returnDrive(base);
  box(bed,ultraviolet,[0,-.92,0],[6.65,1.28,41],.16,1);
  box(bed,s.ebony,[0,-.36,0],[5.61,.65,41],.12,1);
  for(const d of [-1,1]){
@@ -151,6 +153,7 @@ export function makeLine(s:Studio){
     m.position.set(lerp(xAt(i),x,1-a),.48+(hop*.85+lift)*(1-a),z-.24*a+drift*a);
     m.scale.setScalar(hop*(1-a));m.visible=abs(xAt(i)-x)>.54;
   });
+  turnDrive(advance*tapePitch);
   roller.rotation.x=advance*tapePitch/1.113;
   wing.visible=again;
   for(let j=0;j<tabs.length;j++){
@@ -187,5 +190,5 @@ export function makeLine(s:Studio){
   ];
   s.aim(eye,target,again?46:42,roll,.89,0);
  }
- return {base,draw};
+ return {base,draw,ball};
 }

@@ -3,7 +3,7 @@ import type {FrameState,SetFactory} from '../../types';
 import {arc,hash,lerp,out,pop,ramp,smooth,TAU} from '../../time';
 import {Studio,blue,box,cylinder,dome,flat,group,ink,mesh,milk,paint,paper,print,red,ring,texture,tube,weld,yellow,type XYZ} from '../vinyl/studio';
 import {createLens} from './lens';
-import {promiseReader} from './reader';
+import {fingerprintReader} from './reader';
 import {cabinet,carriage,collimator} from './chamber';
 import {font} from '../../art/draw';
 const {sin,cos,PI}=Math;
@@ -275,7 +275,7 @@ function measure(s:Studio){
 // axis. The measuring jaws release it into the next shot at a prescribed speed.
 function dissect(s:Studio){
  const root=group(s.world),core=group(root),mount=group(root),cage=group(root);
- const updateScope=collimator(root),readout=promiseReader(s,root);
+ const updateScope=collimator(root),readout=fingerprintReader(s,root);
  const cyan=flat('#72f8ff'),white=flat('#fff8da');
  const rings=Array.from({length:3},(_,j)=>{
   const g=group(mount);

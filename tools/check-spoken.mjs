@@ -199,13 +199,14 @@ assert.notDeepEqual(spoken[65][0].steps[1].options, spoken[65][1].steps[1].optio
 // A future word or ID in a muted colour would still show up here.
 globalThis.Path2D = Path2D;
 const ctx = createCanvas(1, 1).getContext('2d');
-const ink = [], strokes = [], numbers = [], labels = [], candidates = [];
+const ink = [], strokes = [], numbers = [], labels = [], candidates = [], lampNumbers = [];
 const seen = new Set(), shown = new Set();
 const size = () => Number(ctx.font.match(/([0-9.]+)px/)?.[1]);
 ctx.fillText = s => {
   if (reasons.has(s) || s.endsWith('%')) labels.push(s);
   else if (size() > 60) ink.push(s);
-  else if (size() <= 25 && /^[\d·+ ]+$/.test(s)) numbers.push(s);
+  else if (size() <= 25) numbers.push(s);
+  else if (size() === 26 && /\d/.test(s)) lampNumbers.push(s);
   else if (size() === 41 || size() === 32) candidates.push(s);
 };
 ctx.strokeText = s => {if (size() > 60) strokes.push(s)};
@@ -218,10 +219,17 @@ let tables = 0, beacons = 0;
 for (let frame = first; frame < end; frame++) {
   const t = frame / FPS;
   const lamp = beaconCues.find(c => t >= c.start && t < c.leave);
-  labels.length = 0;
+  labels.length = lampNumbers.length = 0;
   lamps.direct(t, camera, ball, 1080);
   lamps.labels(ctx, t);
   assert.equal(labels.length, lamp ? 3 : 0, 'Lamp handoff at ' + t);
+  for (const id of lampNumbers) {
+    assert.match(id, /^\[\d+\]$/, 'Malformed beacon ID at ' + t);
+    const cue = beaconCues.find(c => t >= c.start && t < c.out);
+    assert(cue.ids.includes(id.slice(1, -1)), 'Unknown beacon ID at ' + t);
+  }
+  if (lamp && frame === Math.ceil(lamp.start*FPS))
+    assert.deepEqual(lampNumbers, lamp.ids.map(id => '['+id+']'), 'Missing beacon IDs at ' + t);
   if (lamp && lamp.line !== 76) {
     const phase = (t - lamp.start) / (lamp.leave - lamp.start);
     const options = lamp.paths.map((name, i) => [name, lamp.initial[i]]);
@@ -244,8 +252,8 @@ for (let frame = first; frame < end; frame++) {
   }
   if (line === 78) assert.equal(numbers.length, 0, 'Late ID at ' + t);
   else if (onset || numbers.length)
-    assert.deepEqual(numbers, committed.flatMap(g => ids(g).flatMap((id,j) => j ? ['·', String(id)] : [String(id)])),
-      'Early ID or wrong separator at ' + t);
+    assert.equal(numbers.join(''), committed.map(g => '[' + ids(g).join(', ') + ']').join(''),
+      'Incomplete sequence or future ID at ' + t);
   ink.length = 0;
   const next = stream.find(x => x.step.at > t);
   const handoff = next && beaconCues.find(c => c.sing === next.step.at);

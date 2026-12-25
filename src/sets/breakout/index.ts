@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {FrameState,SetInstance} from '../../types';
 import {Studio,XYZ,lerp3,box,group} from '../vinyl/studio';
-import {ramp,smooth} from '../../time';
+import {lerp,ramp,smooth} from '../../time';
 import {stage,sky,carriage} from './field';
 import {blocks,sparks} from './matrix';
 
@@ -9,17 +9,17 @@ import {blocks,sparks} from './matrix';
 // anticipating the final volley. No camera impulse or recoil on contact.
 function lenses(s:Studio,f:FrameState,pos:XYZ){
  const b=f.beat;
- if(b<76.54){
-  const p=1-(1-smooth(68,69.97,b))**4, q=smooth(69.78,76.54,b);
-  const eye=lerp3([-4.51,4.99,-.34],[-.88+1.34*q,12.85-1.08*q,6.85+.91*q],p);
-  const aim=lerp3([-4.51,4.58,-.62],[0,.28,-.24+.31*q],p);
-  s.aim(eye,aim,46.9+.67*q,0,.36,.07*(1-p),pos);
- }else{
-  const q=smooth(76.54,80.4,b);
-  // Look down the board toward the left pocket, leaving the rebound visible.
-  s.aim([3.45-5.81*q,7.04-2.12*q,9.6-2.1*q],[.54-4.63*q,.33,.95-.89*q],
-    45.9,-.045+.046*q,.82,.016,pos);
- }
+ const p=1-(1-smooth(68,69.97,b))**4,q=smooth(69.78,76.54,b);
+ const eye=lerp3([-4.51,4.99,-.34],[-.88+1.34*q,12.85-1.08*q,6.85+.91*q],p);
+ const aim=lerp3([-4.51,4.58,-.62],[0,.28,-.24+.31*q],p);
+ // Lower the camera through the 76.54 rebound in a single take. Carry the
+ // moving target and focal distance with it as the ball heads to the bat.
+ const travel=smooth(76.54,80.4,b),slide=smooth(76.12,77.08,b);
+ const low:XYZ=[3.45-5.81*travel,7.04-2.12*travel,9.6-2.1*travel];
+ const pocket:XYZ=[.54-4.63*travel,.33,.95-.89*travel];
+ s.aim(lerp3(eye,low,slide),lerp3(aim,pocket,slide),
+   lerp(46.9+.67*q,45.9,slide),(-.045+.046*travel)*slide,
+   lerp(.36,.82,slide),lerp(.07*(1-p),.016,slide),pos);
 }
 export function createBreakout(renderer:T.WebGLRenderer):SetInstance{
  const s=new Studio(renderer);

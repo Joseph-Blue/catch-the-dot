@@ -24,6 +24,9 @@ for name,path,weight in [('Block','google-noto-sans-cjk-fonts/NotoSansCJK-Black.
         # In-world copy survives the lyric-free cut. Include both the full
         # clauses on paper and the shorter text on projectors and controls.
         sources.append(root/'src/art/flightDeck.ts')
+        credits=json.loads((root/'src/data/credits.json').read_text(encoding='utf-8'))
+        credit_text=''.join(c['role']+c['name'] for c in credits)
+        extra+=credit_text
         for scene in ('defense','tower','transfer','pinball','counter','fineprint','launch'):
             sources.extend((root/'src/sets'/scene).glob('*.ts'))
         extra+='『卷宗』；关闭／≠✓'
@@ -40,12 +43,18 @@ for name,path,weight in [('Block','google-noto-sans-cjk-fonts/NotoSansCJK-Black.
     if 'fvar' in f:instantiateVariableFont(f,{'wght':weight},inplace=True)
     if name=='Block':
         glyphs=f.getGlyphSet(); cmap=f.getBestCmap()
+        def path(char):
+            pen=DecomposingRecordingPen(glyphs)
+            glyphs[cmap[ord(char)]].draw(pen)
+            return [[act[0].upper(),*[int(round(i)) for xy in coords for i in xy]] for act,coords in pen.value]
+        # Names on the brass, piano and drum shots use the font's actual
+        # advances. In particular a period must not occupy a full CJK cell.
+        faces={ch:dict(width=f['hmtx'][cmap[ord(ch)]][0],path=path(ch)) for ch in sorted(set(credit_text))}
+        (root/'src/data/creditpaths.json').write_text(json.dumps(faces,ensure_ascii=False,separators=(',',':')))
         vec={}
         for char in sorted(set('当然可以好问题稳地接住你不躲藏绕逃我就在这没对也成立原则上一定理论具体情况同时存在想认真回应等如果愿意下步分析懂了肯否正确错反有道理继续发送有人点信息表达负责甩锅证明范围！？，。去')):
             if ord(char) not in cmap:continue
-            pen=DecomposingRecordingPen(glyphs)
-            glyphs[cmap[ord(char)]].draw(pen)
-            vec[char]=[[act[0].upper(),*[int(round(i)) for xy in coords for i in xy]] for act,coords in pen.value]
+            vec[char]=path(char)
         (root/'src/data/typepaths.json').write_text(json.dumps(vec,ensure_ascii=False,separators=(',',':')))
     f.flavor='woff2'
     f.save(fonts/(name+'.woff2'))

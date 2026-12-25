@@ -227,7 +227,7 @@ export function choices(){
       if(lift<1&&word===head){
         c.save();c.globalAlpha*=1-lift;
         c.fillStyle=tone;
-        c.font=font(26,'mono');c.fillText('#'+id,0,-67-9*lift);
+        c.font=font(26,'mono');c.fillText('['+id+']',0,-67-9*lift);
         c.restore();
       }
       c.font=font(63,'Page');

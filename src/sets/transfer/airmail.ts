@@ -80,9 +80,9 @@ export function airmail(s:Studio,root:T.Group,paper:T.Material,folder:(parent:T.
   }
   weld(tick);return {g,tick};
  });
- return (b:number)=>{
+ return (b:number,minimizing=false)=>{
   const u=ramp(11.97,16,b),beyond=smooth(15.1,18,b);
-  world.visible=b>=11.97&&b<23.22;
+  world.visible=minimizing||(b>=11.97&&b<23.22);
   if(!world.visible)return false;
   const dive=smooth(.72,1,u),run=lerp(7.55,-8.55,u)-beyond*.17;
   const x=1.03*Math.sin(2*Math.PI*u-.61)*(1-dive);
@@ -118,6 +118,6 @@ export function airmail(s:Studio,root:T.Group,paper:T.Material,folder:(parent:T.
   const boarding=1-smooth(12.01,13.64,b);
   const target:XYZ=[x*.47,y-.41-.533*boarding,run-.12+.68*overhead];
   s.aim(eye,target,49-.8*arc(u),0,.84,.29-.28*dive,[x,y,run]);
-  return true;
+  return {world,ball:craft.ball};
  };
 }

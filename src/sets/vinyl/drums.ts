@@ -293,5 +293,5 @@ export function makeDrums(s:Studio){
     }
     if(!end)dot.visible=shot!=='clash'||(b>=196&&b<200);
   }
-  return {base,draw};
+  return {base,draw,dot};
 }

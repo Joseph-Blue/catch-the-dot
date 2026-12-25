@@ -156,6 +156,7 @@ function typing(s:Studio){
   return {dot,light};
  });
  const ball=dome(stage,s.dotPaint,[0,0,0],.424,64);
+ const eye=new T.Vector3(0,0,8.65);
  function draw({beat:b}:FrameState){
   const enter=ramp(8.62,9,b),leave=ramp(11,11.76,b);
   const beat=b-Math.round(b),hit=Math.exp(-beat*beat*87);
@@ -171,8 +172,13 @@ function typing(s:Studio){
   const y=b<9?1.26*arc(enter)+.37:b>11?.37+1.45*arc(leave):.37+1.49*hop;
   ball.position.set(x,y-.194*hit,.66+4.34*(1-enter)**2+2.27*leave**3);
   ball.scale.setScalar(1+1.72*(1-enter)**2+.73*leave**3);
-  ball.scale.y*=1-.155*hit+.074*hop;
-  s.aim([0,0,8.65],[0,0,0],40,0,1,0);
+  // Carry the last bounce towards the lens along the sightline, then
+  // let it fall through the cut while the housing stays locked off.
+  const down=smooth(.6,1,leave),approach=.82*down+.58*arc(down);
+  ball.scale.y*=1-.155*hit+.074*hop*(1-down);
+  ball.position.lerp(eye,approach/(eye.z-ball.position.z));
+  ball.position.y-=.23*down;
+  s.aim(eye.toArray(),[0,0,0],40,0,1-.34*down,0);
  }
  return {stage,draw};
 }
@@ -245,10 +251,16 @@ export function pistons(s:Studio,type:TypeCase){
   const lift=ix>=4?air:air*(1-(1-air)**3);
   ball.position.set(lerp(a[1],next[1],u),lerp(a[2],next[2],u)+arcY[ix]*air+(1-start)*2,
     1.31+.59*lift+1.11*(1-start));
-  ball.scale.setScalar(1+2.04*(1-start)+.139*end);
+  // The lens catches up with the descending dot before the first
+  // strike. Translate eye and target together to preserve key clearance.
+  const hit=keyContacts[0].time;
+  const slide=.27*(1-smooth(hit-.09,hit-.04,t));
+  const dip=.365*(1-smooth(hit-.10,hit,t));
+  const match=.375*(1-smooth(hit-.084,hit-.048,t));
+  ball.scale.setScalar(1+2.04*(1-start)+.139*end-match);
   const pull=out(begin);
-  const target:XYZ=[-3.76+pull*3.01+.62*switchRow,1.07-switchRow*1.26,.175];
-  s.aim([-6.11+pull*8.21-4*switchRow,3.4-4*pull+switchRow*1.59,6.05+4.03*pull+.24*switchRow-.26*kick-2.27*end],target,45,.16-.32*pull+.28*switchRow-end*.45,1.04,.32*(1-pull)+.47*end);
+  const target:XYZ=[-3.76+pull*3.01+.62*switchRow+slide,1.07-switchRow*1.26-dip,.175];
+  s.aim([-6.11+pull*8.21-4*switchRow+slide,3.4-4*pull+switchRow*1.59-dip,6.05+4.03*pull+.24*switchRow-.26*kick-2.27*end],target,45,.16-.32*pull+.28*switchRow-end*.45,1.04,.32*(1-pull)+.47*end);
   // Pass outside the last key, landing on the next shot's opening eyeline.
   if(t>6.916){
    s.camera.updateMatrixWorld();
