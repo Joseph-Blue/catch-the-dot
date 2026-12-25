@@ -1,0 +1,10 @@
+import {createFilm} from '../src/engine';
+const view=document.querySelector('canvas')!;
+view.width=+(new URLSearchParams(location.search).get('w')||1920);
+view.height=view.width*9/16;
+const film=await createFilm(view,'/');
+const w=window as any;
+const captions=new URLSearchParams(location.search).get('cc')!=='0';
+w.draw=(s:number,cc=captions)=>film.draw(s,cc);
+w.snap=(s:number,format='webp',cc=captions)=>{film.draw(s,cc);return view.toDataURL('image/'+format,.97).split(',')[1]};
+w.stats=()=>film.stats();

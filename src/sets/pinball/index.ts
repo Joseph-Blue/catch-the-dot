@@ -1,0 +1,38 @@
+import * as T from 'three';
+import {SetInstance} from '../../types';
+import {Studio,group,dome} from '../vinyl/studio';
+import {fluorescent,R,glowTexture,halo} from './shared';
+import {makeSkyRail} from './skyrail';
+import {makeOrbit} from './orbit';
+import {flashes,positionAt} from './motion';
+import {impactPose} from './impactPose';
+import {makeTable} from './table';
+
+export function createPinball(renderer:T.WebGLRenderer):SetInstance{
+ const s=new Studio(renderer);
+ const m=fluorescent(s),glow=glowTexture();
+ const table=makeTable(s,m,glow),rail=makeSkyRail(s,m,glow),orbit=makeOrbit(s,m,glow);
+ const ball=dome(s.world,s.dotPaint,[0,0,0],R,72);
+ const contact=new T.PointLight('#ff3420',1.3,2.6,2);s.world.add(contact);
+ const fire=flashes(s,glow);
+ const warm=halo(group(s.world),glow,0,0,0,'#ff4c1c',R*4.21,.34);
+ return {
+  draw(f){
+   const set=f.beat<304?table:f.beat<312?rail:orbit;
+   table.base.visible=set===table;
+   rail.base.visible=set===rail;
+   orbit.base.visible=set===orbit;
+   if(set!==table&&s.camera.view?.enabled)s.camera.clearViewOffset();
+   const pos=positionAt(f.beat);
+   ball.position.set(...pos);
+   impactPose(ball,f.beat);
+   contact.position.copy(ball.position);
+   contact.position.y+=.17;
+   warm.position.copy(ball.position);
+   set.draw(f,pos);
+   fire(f.beat);
+   s.draw(renderer,f)
+  },
+  dispose(){s.dispose()}
+ }
+}

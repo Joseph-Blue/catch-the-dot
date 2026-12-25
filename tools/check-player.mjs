@@ -1,0 +1,160 @@
+import {build} from 'esbuild';
+import puppeteer from 'puppeteer-core';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {mkdir,copyFile,symlink,unlink} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as wait} from 'node:timers/promises';
+
+// Smoke test both local MP4s and the real-time fallback. Only the links in
+// this temporary server are removed when simulating a missing export.
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
+const own=path.resolve('.work/player-test')+'/';
+const dir=own+'isolated',base=path.resolve('.');
+const port=Number(process.env.CC_PORT||15964);
+const url='http://127.0.0.1:'+port;
+const normal='稳稳地接住你 - MV.mp4',clean='稳稳地接住你 - 无字幕.mp4';
+const cleanSrc=path.resolve('out/'+clean);
+if(!existsSync(cleanSrc)||!existsSync(path.resolve('out/'+normal))) throw Error('Export both 1080p movies before the player test.');
+const link=async(file,to)=>{await unlink(to).catch(err=>{if(err.code!=='ENOENT')throw err});await symlink(file,to)};
+for(const d of ['tools','web','out','.work/live'])await mkdir(dir+'/'+d,{recursive:true});
+for(const p of ['web/index.html','tools/serve.mjs'])await copyFile(p,dir+'/'+p);
+await link(base+'/public',dir+'/public');
+await link(base+'/out/'+normal,dir+'/out/'+normal);
+await link(cleanSrc,dir+'/out/'+clean);
+await build({entryPoints:['web/live.ts'],bundle:true,format:'esm',target:'chrome120',outfile:dir+'/.work/live/live.js',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
+const server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','inherit'],env:{...process.env,PORT:String(port)},cwd:dir});
+let browser;
+try{
+await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('test server stopped')})]);
+const status=await(await fetch(url+'/status')).json();
+assert.ok(status.clean&&status.film);
+const range=await fetch(url+'/clean.mp4',{headers:{Range:'bytes=2051-3051'}});
+assert.equal(range.status,206);assert.equal((await range.arrayBuffer()).byteLength,1001);
+console.log('HTTP',status);
+browser=await puppeteer.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=gl','--ignore-gpu-blocklist','--enable-gpu','--disable-background-timer-throttling']});
+const page=await browser.newPage();
+page.setDefaultTimeout(30000);
+const errors=[];
+page.on('pageerror',err=>{errors.push(err);console.error('PAGE ERROR',err)});
+page.on('console',m=>{
+ if(m.type()==='error'&&m.text().includes('404')&&m.location().url?.endsWith('/clean.mp4')&&!existsSync(dir+'/out/'+clean))return;
+ if(m.type()==='error'||m.type()==='warning')console.error(m.type(),m.text().slice(0,140));
+ if(m.type()==='error')errors.push(m.text());
+});
+const size=(width,height)=>page.setViewport({width,height,deviceScaleFactor:1});
+const key=k=>page.keyboard.press(k);
+const click=s=>page.click('#'+s);
+const waitReady=()=>page.waitForFunction(()=>window.film!==undefined&&cc.hidden===false&&held.hidden&&
+    (movie.hidden?stage.width>0:movie.readyState>=2&&!movie.seeking)&&msg.hidden);
+const open=async q=>{await page.goto(url+'/'+q,{waitUntil:'domcontentloaded'});await waitReady()};
+const shot=label=>page.screenshot({path:own+label+'.jpg',quality:90});
+const value=()=>page.evaluate(()=>{
+  let video=!!movie.getAttribute('src'), m=video?movie:audio;
+  const source=movie.src.split('/').pop();
+  const v=document.getElementById('frames').textContent;
+  const elem=document.querySelector('#cc');
+  const geometry=[play,stamp,chapters,sound,cc,full].map(e=>e.getBoundingClientRect());
+  return {src:source,mode:badge.textContent,visible:!movie.hidden,time:m.currentTime,paused:m.paused,frame:v,rate:m.playbackRate,position:sessionStorage.getItem('position'),isCc:elem.getAttribute('aria-pressed')==='true',cached:localStorage.getItem('mv-captions'),audio:mix.textContent,muted:m.muted,vol:m.volume,originalPaused:audio.paused,extraMuted:audio.muted,at:audio.currentTime,aRate:audio.playbackRate,full:!!document.fullscreenElement,ready:m.readyState,seek:m.seeking,held:!held.hidden,dl:download.hidden?'none':download.href.split('/').pop(),name:download.download,width:document.documentElement.scrollWidth,screen:innerWidth,overlap:geometry.some((r,i)=>i&&geometry[i-1].right>r.left+.1),notice:msg.hidden?'':msg.textContent};
+});
+const expect=async(label,props={},sync=false)=>{
+   await waitReady();
+   if(sync)await page.waitForFunction(()=>!movie.paused&&!audio.paused&&!audio.seeking&&Math.abs(movie.currentTime-audio.currentTime)<.1&&audio.playbackRate===movie.playbackRate);
+   const s=await value();
+   console.log(label,s.src,s.frame,s.time,s.paused?'paused':'playing',s.audio,s.rate,s.isCc,s.dl);
+   try{
+    for(const [k,v]of Object.entries(props))assert.equal(s[k],v,label+' '+k);
+    assert.ok(s.width<=s.screen,label+' width');assert.equal(s.overlap,false,label+' overlap');
+    if(sync)assert.ok(Math.abs(s.at-s.time)<.1,'offset '+(s.at-s.time));
+   }catch(e){console.error('STATE',s);throw e}
+   return s;
+};
+const filmOn={isCc:true,src:'film.mp4',dl:'film.mp4',name:normal,visible:true};
+const filmOff={isCc:false,src:'clean.mp4',dl:'clean.mp4',name:clean,visible:true};
+const capture=async()=>page.evaluate(()=>{
+   const source=movie.hidden?stage:movie;
+   const snap=document.createElement('canvas');snap.width=320;snap.height=180;
+   const c=snap.getContext('2d'); c.drawImage(source,0,0,320,180);
+   return Array.from(c.getImageData(0,0,320,180).data.filter((v,i)=>i%4===1))
+});
+const compare=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+await size(1366,768);
+await open('?t=68.98');
+await expect('film initial',{...filmOn,frame:'#03449',paused:true});await shot('on');
+const main=await capture();
+await click('cc');await expect('film clean',{...filmOff,frame:'#03449',paused:true,cached:'0'});await shot('off');
+const alt=await capture();
+console.log('difference',compare(main,alt));assert.ok(compare(main,alt)>.35);
+await key('Period');await expect('frame forward',{frame:'#03450',paused:true});
+await key('c');await expect('caption key',{...filmOn,frame:'#03450',paused:true});
+await key('Comma');await expect('frame backward',{frame:'#03449',paused:true});
+await page.evaluate(()=>{movie.playbackRate=1.25;vol.value='.37';vol.dispatchEvent(new Event('input'))});
+await key('Space');await wait(280);
+const a=await expect('running',{...filmOn,paused:false,rate:1.25});
+await click('cc');await page.waitForFunction(prev=>movie.currentTime>prev+.025,{},a.time);
+const b=await expect('running swap',{...filmOff,paused:false,rate:1.25,vol:.37});
+assert.ok(b.time>a.time&&b.time<a.time+2);
+await click('mix');await wait(450);
+await expect('mp3 before',{...filmOff,paused:false,rate:1.25,audio:'原曲',muted:true,extraMuted:false},true);
+await key('c');await wait(320);
+await expect('mp3 after',{...filmOn,paused:false,rate:1.25,audio:'原曲',muted:true,extraMuted:false},true);
+await click('full');await key('m');await key('c');await wait(200);
+await expect('fullscreen muted',{...filmOff,full:true,paused:false,rate:1.25,extraMuted:true},true);
+await key('f');await key('m');await click('mix');await wait(200);
+const c=await expect('aac',{...filmOff,paused:false,originalPaused:true,muted:false,extraMuted:true});
+await page.evaluate(()=>{for(let i=0;i<11;i++)cc.click()});
+await wait(150);
+const d=await expect('11 swaps',{...filmOn,paused:false,vol:.37,rate:1.25});
+assert.ok(d.time>=c.time&&d.time<c.time+2,'11 swaps jumped');
+await key('Space');await key('End');await expect('at end',{frame:'#13535',paused:true});await click('cc');
+await expect('swap last frame',{...filmOff,frame:'#13535',paused:true});
+await key('Home');await expect('home',{frame:'#00000'});await click('cc');await expect('swap first frame',{...filmOn,frame:'#00000',paused:true});
+await open('?t=206.5&cc=0');
+await expect('query clean',{...filmOff,frame:'#10325',vol:.37});
+await click('cc');await expect('query toggle',{...filmOn,frame:'#10325',cached:'1'});
+await click('cc');await expect('stored',{...filmOff,cached:'0'});
+await open('?t=116.5');await expect('preference',{...filmOff,frame:'#05825'});
+for(const [w,h] of [[390,844],[320,568],[360,740],[550,716],[551,741],[667,375],[730,410],[783,405],[896,414],[1024,768]]){
+ await size(w,h);await wait(80);await shot('w'+w);await expect('size '+w);
+ await page.evaluate(()=>update.hidden=false);await expect('with update '+w);
+ await page.evaluate(()=>update.hidden=true)
+}
+await size(1280,800);
+await open('?t=206.5&cc=1&live&w=960');
+await expect('live',{src:'',frame:'#10325',visible:false,isCc:true,paused:true});await shot('liveon');
+const before=await capture();
+await key('c');await expect('live clean',{src:'',frame:'#10325',visible:false,isCc:false,paused:true});await shot('liveoff');
+const after=await capture();
+const change=compare(before,after);
+console.log('live difference',change);assert.ok(change>.35,'no live difference');
+await click('cc');await expect('live on',{frame:'#10325',isCc:true});
+const back=await capture();console.log('replay delta',compare(before,back));assert.ok(compare(before,back)<.2);
+await key('Period');await expect('live step',{frame:'#10326',isCc:true});
+await click('mix');await key('Space');await wait(300);await click('cc');await wait(200);
+await expect('live playing',{audio:'原曲',isCc:false,paused:false});
+await key('Space');await expect('live paused',{paused:true});
+await open('?cc=1&t=206.5&w=960');
+await key('Space');await wait(280);
+await unlink(dir+'/out/'+clean);
+await click('cc');await page.waitForFunction(()=>!stage.hidden);
+await expect('clean removed during playback',{visible:false,src:'film.mp4',dl:'none',isCc:false,paused:false});
+await key('Space');
+await open('?cc=1&t=206.5&w=960');
+await expect('only main',{...filmOn,frame:'#10325'});
+await click('cc');await page.waitForFunction(()=>!stage.hidden);
+await expect('clean hybrid',{visible:false,src:'film.mp4',frame:'#10325',dl:'none',isCc:false});
+await key('Space');await wait(200);await click('cc');
+await expect('hybrid return',{...filmOn,paused:false});
+await unlink(dir+'/out/'+normal);
+await open('?cc=1&t=206.5&w=960');
+await expect('no exports',{visible:false,frame:'#10325',dl:'none',isCc:true});
+await key('c');await expect('no exports clean',{visible:false,frame:'#10325',dl:'none',isCc:false});
+assert.equal(errors.length,0);
+console.log('OK');
+}finally{
+if(browser)await browser.close();
+server.kill();
+}

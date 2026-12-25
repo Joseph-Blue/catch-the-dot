@@ -1,0 +1,102 @@
+import * as T from 'three';
+import {frameState,clamp,DURATION,smooth} from './time';
+import type {SetFactory,SetInstance} from './types';
+import {finish} from './art/finish';
+import {loadFonts} from './art/draw';
+import {scratchType} from './art/pop';
+import {createPiano} from './sets/piano';
+import {createTheatre} from './sets/theatre';
+import {createSling} from './sets/sling';
+import {seaLyrics} from './art/seaLyrics';
+import {createAfterglow} from './sets/afterglow';
+import {createVinyl} from './sets/vinyl';
+import {createTransfer} from './sets/transfer';
+import {deskLyrics,switchToDesk} from './sets/transfer/letter';
+import {createPinball} from './sets/pinball';
+import {pinLyrics} from './art/pinLyrics';
+import {createSorter} from './sets/sorter';
+import {createParcel} from './sets/parcel';
+import {createBreakout} from './sets/breakout';
+import {createTower} from './sets/tower';
+import {brickLyrics} from './art/brickLyrics';
+import {towerLyrics} from './art/towerLyrics';
+import {punchLyrics} from './art/punchLyrics';
+import {paperLyrics} from './art/paperLyrics';
+import {createKeys} from './sets/keys';
+import {createAffirm} from './sets/affirm';
+import {createLaunch} from './sets/launch';
+import {createCounter} from './sets/counter';
+import {createGroove} from './sets/groove';
+import {createTurbine} from './sets/turbine';
+import {createReprise} from './sets/reprise';
+import {createFineprint} from './sets/fineprint';
+import {createCoda} from './sets/coda';
+export const edition='实时预览 · Three.js';
+const factories:Record<string,SetFactory>={
+ send:createKeys,hook:createKeys,overture:createVinyl,
+ receipt:createBreakout,affirm:createAffirm,both:createTower,retry:createTower,
+ scratch:createVinyl,context:createTransfer,expect:createTransfer,
+ pledge:createPinball,chant:createPinball,counter:createCounter,
+ reprise:createReprise,caveat:createReprise,fineprint:createFineprint,
+ launch:createLaunch,maybe:createLaunch,afterglow:createAfterglow,encore:createVinyl,
+};
+export async function createFilm(canvas:HTMLCanvasElement,base='/'){
+ await loadFonts(base);
+ const {width,height}=canvas;
+ const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+ renderer.setSize(width,height,false);
+ renderer.outputColorSpace=T.SRGBColorSpace;
+ renderer.toneMapping=T.NoToneMapping;
+ const post=finish(renderer,width,height),c=post.c;
+ const instances=new Map<SetFactory,SetInstance>();
+ function draw(seconds:number,captions=true){
+  const f=frameState(clamp(seconds,0,DURATION-.001),width,height),{beat:b,section,t}=f;
+  f.captions=captions;
+  const make=b>=44&&b<50?createPiano:
+    b>=56&&b<68?createTheatre:
+    b>=80.4&&b<90.78?createSorter:
+    b>=90.78&&b<100?createParcel:
+    b>=176&&b<188?createGroove:
+    b>=204&&b<224?createTurbine:
+    b>=320&&b<328?createSling:
+    b>=624&&b<652?createCoda:factories[section];
+  if(!make)throw new Error(`Missing scene for ${section}`);
+  let set=instances.get(make);
+  if(!set){
+   set=make(renderer);instances.set(make,set);
+   set.draw(f);
+   if(instances.size>3){
+    const key=instances.keys().next().value!;
+    instances.get(key)!.dispose();instances.delete(key);
+   }
+  }
+  set.draw(f);
+  post.clear();
+  const lifting=make===createReprise&&b>=364.75&&b<369;
+  if(lifting)set.overlay?.(c,f);
+  let bare=false;
+  // The credit sequence, on-set lettering, instruments and match wipes belong
+  // to the scene. Switch only the sung overlay and its associated highlights.
+  if(!captions){
+   if(section==='scratch'&&b>=231.19)switchToDesk(c,f);
+   else if(make===createTransfer&&b>=278.25)deskLyrics(c,f);
+   else if(make===createPinball)pinLyrics(c,f);
+   else bare=true;
+  }
+  else if(section==='afterglow'){set.overlay?.(c,f);seaLyrics(c,f)}
+  else if(make===createSling&&t>=134.49)punchLyrics(c,f);
+  else if(section==='scratch'&&b<194)scratchType(c,f);
+  else if(section==='scratch'&&b>=231.19)switchToDesk(c,f);
+  else if(make===createTransfer)deskLyrics(c,f);
+  else if(make===createPinball){
+   if(t>=134.49)punchLyrics(c,f);else pinLyrics(c,f);
+  }
+  else if(section==='receipt'||section==='affirm')brickLyrics(c,f);
+  else if(make===createTower)towerLyrics(c,f);
+  else if(b>=328&&b<400)punchLyrics(c,f);
+  else if(b>=400&&b<496)paperLyrics(c,f);
+  else bare=true;
+  post.render(f,false,bare&&!lifting,0,1-smooth(269.926,DURATION,t))
+ }
+ return {draw,dispose(){for(const set of instances.values())set.dispose();post.dispose();renderer.dispose()},stats(){return renderer.info.memory}};
+}
