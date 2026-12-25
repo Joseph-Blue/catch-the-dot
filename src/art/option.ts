@@ -6,7 +6,11 @@ import {font} from './draw';
 // compressing the letterforms. Reserve the same columns on every frame.
 export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candidate,lock:number,alpha:number){
  if(alpha<=0)return;
- const {word:text,percent,reason}=choice;
+ const {word,percent,reason}=choice;
+ // Once a thought has been explicitly rejected it can finish in prose.
+ const text=reason==='不想再说谎'?'没事':word;
+ const fragment=/^[0-9A-F]{2} [0-9A-F]{2}$/.test(text);
+ const face=fragment?font(32,'mono'):font(41,'Page'),base=fragment?10.5:14.9;
  const filtered=percent===null,k=filtered?0:clamp(lock);
  const scale=c.canvas.width/1920;
  const light=filtered?'#b7b7c2':`rgb(${211+44*k},${239-16*k},${255-130*k})`;
@@ -22,9 +26,9 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
  c.shadowBlur=(filtered?7:5)*scale;
  c.shadowOffsetX=0;c.shadowOffsetY=1.5*scale;
  c.fillStyle=light;
- c.font=font(41,'Page');
+ c.font=face;
  c.textAlign='left';c.lineWidth=filtered?3.8:3;
- c.strokeText(text,20,14.9,126);
+ c.strokeText(text,20,base,126);
  // A rejected branch uses both the meter and the number column for its cause.
  const value=reason??(percent+'%'),width=filtered?211:90;
  // The first personal answer carries the type of the moonlit buoys.
@@ -41,8 +45,8 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
  if(personal)c.fillStyle='#d8ccca';
  c.fillText(value,367,baseline,width);
  c.fillStyle=light;
- c.font=font(41,'Page');c.textAlign='left';
- c.fillText(text,20,14.9,126);
+ c.font=face;c.textAlign='left';
+ c.fillText(text,20,base,126);
  if(filtered){c.restore();return}
  if(k>0){
   c.save();

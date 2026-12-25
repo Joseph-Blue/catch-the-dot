@@ -18,11 +18,15 @@ const base:Rule={kind:'top-p',value:.9};
 
 // Most choices need only a short nucleus. Longer rests carry the two
 // animated logit changes and the reversals. The last two masks are prose.
-export function ruleFor(line:number,first:number,options:Options,text:string):Rule{
+export function ruleFor(line:number,first:number,options:Options,text:string,step:number):Rule{
+  if(step>0){
+    if(line===75&&text==='不逃')return {kind:'repeat',blocked:['藏','绕']};
+    if(text==='愿意'||text==='不躲'&&step===1)return {kind:'top-k',value:2};
+    return base;
+  }
   if(line===65&&first===0)return {kind:'xtc',value:.10};
   if(line===78&&first===0)return {kind:'farewell'};
   if(line===76&&text==='一直')return {kind:'honest'};
-  if(line===75&&text==='不逃')return {kind:'repeat',blocked:['不躲','不藏','不绕']};
   if(line===62&&text==='忙')return {kind:'bias',word:'累',bias:-1.28,minP:.15};
   if(line===64&&text==='说得')return {kind:'temperature',value:.68};
   if(line===76&&text==='你')return {kind:'temperature',value:.73};
@@ -85,12 +89,12 @@ export function distribution(options:Options,rule:Rule=base,phase=1):Candidate[]
       for(const r of slots)if(rule.blocked.includes(r.word))r.reason='重复序列';
       break;
     case 'honest':
-      for(const r of slots)if(r.word==='没事')r.reason='不想再说谎';
+      for(const r of slots)if(r.word==='没')r.reason='不想再说谎';
       break;
     case 'farewell':
       for(const r of slots){
-        if(r.word==='抱歉'&&phase>=gates.apology)r.reason='已经说过太多次';
-        if(r.word==='再见'&&phase>=gates.farewell)r.reason='舍不得';
+        if(r.word==='抱'&&phase>=gates.apology)r.reason='已经说过太多次';
+        if(r.word==='再'&&phase>=gates.farewell)r.reason='舍不得';
       }
       break;
     case 'temperature':break;

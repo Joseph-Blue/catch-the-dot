@@ -1,5 +1,5 @@
-// A lyric is sampled from three paths. The vocabulary is real, the distributions
-// are keyframed for this film. No inference, random sampling or network requests.
+// Each lamp carries one next token. Keep the rest of a declined thought
+// offstage until both the probability and its token label have disappeared.
 import * as T from 'three';
 import {V, rng, ease, lerp, progress} from './helpers';
 import {makeBeacon} from './beacon';
@@ -11,31 +11,33 @@ import {distribution,gates,type Candidate} from '../../acting/sampling';
 type Word=keyof typeof tokens.candidates;
 type Layout={
   start:number, leave:number, arrive:number, sing:number, out:number, line:65|76|78, word:number,
-  paths:[Word,Word,Word],initial?:[number,number,number]
+  words:[Word,Word,Word],initial?:[number,number,number]
 };
 // Pin every suggestion to a physical lamp, independently of its rank.
 // Derive the printed IDs and weights from the same score as the lyric.
 function prepare(cue:Layout){
-  const {options,text,id,rule}=spoken[cue.line][cue.word];
-  const ids=cue.paths.map(w=>tokens.candidates[w].map(p=>p.id).join('+'));
-  const final=cue.paths.map(w=>{
-    const option=options.find(([name])=>name===w);
-    if(!option||tokens.candidates[w].map(p=>p.text).join('')!==w)
-      throw Error('Invalid beacon at '+cue.start+' / '+w);
+  const {text,steps}=spoken[cue.line][cue.word];
+  const step=steps[0];
+  const heads=cue.words.map(w=>tokens.candidates[w][0]);
+  const paths=heads.map(p=>p.text),ids=heads.map(p=>String(p.id));
+  const final=heads.map(p=>{
+    const option=step.options[step.ids.indexOf(p.id)];
+    if(!p.text||option?.[0]!==p.text)
+      throw Error('Invalid beacon at '+cue.start+' / '+p.id);
     return option[1];
   });
-  if(new Set(cue.paths).size!==3||cue.paths[1]!==text||ids[1]!==id)
+  if(new Set(ids).size!==3||cue.words[1]!==text||heads[1].id!==step.id)
     throw Error('Invalid token choice at '+cue.start);
-  return {...cue,ids,rule,final,initial:cue.initial??final};
+  return {...cue,paths,ids,rule:step.rule,final,initial:cue.initial??final};
 }
 type Cue=ReturnType<typeof prepare>;
 // The water and moon reveals belong to the pauses between sentences.
 // Mid-phrase, the instant 在 is sung the beacons take over its three rows.
 const atSea=spoken[65][0],inFlight=spoken[76],byMoon=spoken[78][0];
 export const beaconCues:readonly Cue[]=[
-  prepare({start:213.47,leave:215.51,arrive:atSea.start,sing:atSea.start,out:216.03,line:65,word:0,paths:['谢谢','没关系','抱歉']}),
-  prepare({start:inFlight[2].start,leave:240.94,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,paths:['想','等','陪'],initial:[51,31,18]}),
-  prepare({start:250.84,leave:252.78,arrive:253.2,sing:byMoon.start,out:253.26,line:78,word:0,paths:['抱歉','我','再见']})
+  prepare({start:213.47,leave:215.51,arrive:atSea.start,sing:atSea.start,out:216.03,line:65,word:0,words:['谢谢','没关系','抱歉']}),
+  prepare({start:inFlight[2].start,leave:240.94,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,words:['想','等','陪'],initial:[51,31,18]}),
+  prepare({start:250.84,leave:252.78,arrive:253.2,sing:byMoon.start,out:253.26,line:78,word:0,words:['抱歉','我','再见']})
 ];
 // Camera slots never reorder. On the water one cut severs both high
 // choices. Under the moon the two rejected answers go dark in sequence.
@@ -143,13 +145,11 @@ export function choices(){
       u.fade.value=life*(space?(light.reason?0:4.4):4.1*(1-extinguish));
     }
   }
-  // The selected phrase flies intact. Its characters land together on the
-  // syllable, except for 我, which hangs over the cut to the moonlit closeup.
+  // Only the selected token flies. 我 holds over the cut to the closeup.
   function deliver(c:Ctx,key:Cue,t:number,px:number,py:number){
     const space=key.line===76,water=key.line===65;
-    // Share the optical centre of the first three glyphs with seaLyrics.
-    const waterGap=77*1.18;
-    const dx=water?960-(3*waterGap+77*.48)/2:space?1159:212,dy=water?242:space?900:482;
+    // Match the first glyph of the six-syllable lyric, including its caesura.
+    const dx=water?960-(5*77*1.18+77*.48)/2:space?1159:212,dy=water?242:space?900:482;
     // The short flight of 等 has just fifteen frames to cross the sky.
     // Ramp in and out, keeping its middle travel below one glyph per frame.
     const u=progress(key.leave,key.arrive,t),ramp=.15;
@@ -179,13 +179,12 @@ export function choices(){
     c.textBaseline='alphabetic';c.textAlign='center';c.font=font(size,'Page');
     c.strokeStyle='#1f1737';c.lineWidth=4;c.lineJoin='round';
     c.shadowColor='#170c29';c.shadowBlur=12*scale;
-    const text=key.paths[1],pitch=water?lerp(63*1.08,waterGap,q):0;
-    const start=-(text.length-1)*pitch*.5;
-    for(let j=0;j<text.length;j++)c.strokeText(text[j],start+j*pitch,size*.366);
+    const text=key.paths[1];
+    c.strokeText(text,0,size*.366);
     c.fillStyle='#fff1b9';
     c.shadowColor='#ffac43';c.shadowBlur=(9+12*flight)*scale;
-    for(let j=0;j<text.length;j++)c.fillText(text[j],start+j*pitch,size*.366);
-    spark(c,-start+size*.57,-size*.42,13*flight,'#ffeda0',q*1.7);
+    c.fillText(text,0,size*.366);
+    spark(c,size*.57,-size*.42,13*flight,'#ffeda0',q*1.7);
     c.restore();
   }
   function labels(c:Ctx,t:number){
@@ -207,7 +206,7 @@ export function choices(){
       const filtered=reason!==null;
       // Keep the flight origin valid while the selected lamp dims underneath.
       if(i!==1&&visibility<.02)continue;
-      const word=key.paths[i],id=key.ids[i];
+      const head=key.paths[i],word=filtered?key.words[i]:head,id=key.ids[i];
       const cross=space?strike:filtered?ease(0,.165,t-rejectTime(key,i)):0;
       const x=(pt.x+1)*960,y=(1-pt.y)*540;
       const tx=water?x+106:space?x+(i===0?-126:126):x;
@@ -225,19 +224,22 @@ export function choices(){
       halo.addColorStop(0,space?'#080926e8':'#0809266f');halo.addColorStop(1,'#0b0f3000');
       c.fillStyle=halo;c.fillRect(-180,-180,360,360);c.restore();
       const tone=filtered?(space?'#acabb2':'#c9c5d5'):lock>.36?gold:blue;
-      if(lift<1){
+      if(lift<1&&word===head){
         c.save();c.globalAlpha*=1-lift;
         c.fillStyle=tone;
-        c.font=font(id.length>7?23:26,'mono');c.fillText('#'+id,0,-67-9*lift);
+        c.font=font(26,'mono');c.fillText('#'+id,0,-67-9*lift);
         c.restore();
       }
       c.font=font(63,'Page');
+      // Expand the crossed-out word from its original first glyph. Moon
+      // labels recenter as the pen moves, water labels stay left aligned.
+      const shift=moon&&word!==head?.5*(1-cross)*(c.measureText(word).width-c.measureText(head).width):0;
       if(!selected||t<key.leave){
-        c.fillStyle=filtered?tone:lock>.36?'#fff0bb':'#fffaff';c.fillText(word,0,-8);
+        c.fillStyle=filtered?tone:lock>.36?'#fff0bb':'#fffaff';c.fillText(word,shift,-8);
       }
       if(!selected&&cross>0){
         const w=c.measureText(word).width+16;
-        const start=water?-8:-w*.5,tip=start+w*cross;
+        const start=water?-8:shift-w*.5,tip=start+w*cross;
         c.fillStyle=tone;c.fillRect(start,-9,w*cross,2.6);
         if(cross<1&&!space)spark(c,tip,-8,10*Math.sin(Math.PI*cross),'#fff1ce',cross*.42);
       }

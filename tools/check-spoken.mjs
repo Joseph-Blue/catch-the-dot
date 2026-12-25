@@ -71,8 +71,8 @@ expect([50, 30, 20], bias, [50, 30, 20], 0);
 expect([50, 30, 20], bias, [55, 23, 22], .33);
 expect([50, 30, 20], bias, [71, minP, 29]);
 expect([16, 75, 9], {kind: 'repeat', blocked: ['0']}, [repetition, 89, 11]);
-expect([['一直', 50], ['没事', 32], ['还', 18]], {kind: 'honest'}, [74, honest, 26]);
-const parting = [['抱歉', 30], ['我', 16], ['再见', 54]];
+expect([['一直', 50], ['没', 32], ['还', 18]], {kind: 'honest'}, [74, honest, 26]);
+const parting = [['抱', 30], ['我', 16], ['再', 54]];
 expect(parting, {kind: 'farewell'}, [30, 16, 54], gates.apology - 1e-6);
 expect(parting, {kind: 'farewell'}, [apology, 23, 77], gates.apology);
 expect(parting, {kind: 'farewell'}, [apology, 100, farewell], gates.farewell);
@@ -81,136 +81,203 @@ const lines = Array.from({length: 18}, (_, i) => 61 + i);
 assert.equal(vocab.encoding, 'o200k_base');
 assert.deepEqual(Object.keys(spoken), lines.map(String));
 const letters = units => units.map(p => p.text).join('');
-const ids = units => units.map(p => p.id).join('+');
-for (const [name, units] of Object.entries(vocab.candidates)) {
-  assert.equal(letters(units), name);
-  assert(units.every(p => Number.isInteger(p.id) && p.id >= 0), name);
+const ids = units => units.map(p => p.id);
+const bytes = p => Buffer.from(p.bytes ?? p.text);
+const dictionary = new Map();
+for (const [name, parts] of Object.entries(vocab.candidates)) {
+  assert.equal(letters(parts), name);
+  assert.deepEqual(Buffer.concat(parts.map(bytes)), Buffer.from(name), name);
+  for (const p of parts) {
+    assert(Number.isInteger(p.id) && p.id >= 0, name);
+    if (dictionary.has(p.id)) assert.deepEqual(dictionary.get(p.id), bytes(p), name);
+    dictionary.set(p.id, bytes(p));
+  }
 }
-assert.equal(ids(vocab.candidates['躲']), '15859+110');
-assert.equal(ids(vocab.candidates['没关系']), '14612+51746');
-assert.equal(ids(vocab.candidates['下一步']), '60398+24952');
+assert.deepEqual(ids(vocab.candidates['也许']), [12513, 37225]);
+assert.deepEqual(ids(vocab.candidates['躲']), [15859, 110]);
+assert.deepEqual(ids(vocab.candidates['没关系']), [14612, 51746]);
+assert.deepEqual(ids(vocab.candidates['下一步']), [60398, 24952]);
 
-const sizes = [0, 0, 0], ranks = [0, 0, 0];
-let words = 0, chars = 0, multi = 0, units = 0;
+const sizes = [0, 0, 0], ranks = [0, 0, 0], stream = [];
+let words = 0, chars = 0, multi = 0;
 for (const line of lines) {
   const {text, words: syllables, s, e} = lyrics[line];
   const pieces = vocab.lines[line];
   assert.equal(letters(pieces), text);
   assert.equal(syllables[0][0], s);
   assert.equal(syllables.map(([, c]) => c).join(''), text.replace(/[，…]/g, ''));
-  // Use full-line BPE boundaries. Ignore silent punctuation but preserve
-  // empty-text byte fragments and join their IDs to the completing glyph.
   const voiced = pieces.filter(p => !/^[，…]+$/.test(p.text));
-  let index = 0, offset = 0;
-  for (const word of spoken[line]) {
-    const at = `line ${line} syllable ${index} (${word.text})`;
-    const next = index + Array.from(word.text).length;
-    assert.equal(word.line, line, at);
-    assert.equal(word.first, index, at);
-    assert.equal(word.text, syllables.slice(index, next).map(([, c]) => c).join(''), at);
-    assert.equal(word.start, syllables[index][0], at + ' onset');
-    assert.equal(word.end, syllables[next]?.[0] ?? e, at + ' release');
-    assert(word.start < word.end && word.end <= e, at);
-    const span = voiced.slice(offset, offset + word.id.split('+').length);
-    assert.equal(letters(span), word.text, at + ' word boundary');
-    assert.equal(ids(span), word.id, at + ' full-line IDs');
-    assert.equal(ids(vocab.candidates[word.text]), word.id, at + ' selected IDs');
-    offset += span.length;
-    assert.equal(word.options.length, 3, at);
-    assert.equal(new Set(word.options.map(([name]) => name)).size, 3, at);
-    for (const [name, n] of word.options) {
-      assert(vocab.candidates[name]?.length, at + ' missing ' + name);
-      assert(Number.isInteger(n) && n > 0, at + ' raw weight');
-    }
-    const weights = word.options.map(([, n]) => n);
-    assert.equal(weights.reduce((a, b) => a + b, 0), 100, at);
-    assert.deepEqual(weights, [...weights].sort((a, b) => b - a), at);
-    const rank = word.options.findIndex(([name]) => name === word.text);
-    assert(rank >= 0, at);
-    // Sample the whole transition, including both sides of each mask change.
-    for (let tick = 0; tick <= 100; tick++) {
-      const rows = distribution(word.options, word.rule, tick / 100);
-      assert.equal(rows.length, 3, at);
-      assert(rows[rank].percent !== null, at + ' selected a filtered word');
-      let total = 0, kept = 0;
-      for (const [i, row] of rows.entries()) {
-        assert.equal(row.word, word.options[i][0], at + ' display slot');
-        if (row.reason !== null) {
-          assert(reasons.has(row.reason), at + ' filter reason');
-          assert.equal(row.percent, null, at + ' excluded percentage');
+  let offset = 0, index = 0;
+  for (const group of spoken[line]) {
+    const at = 'Line ' + line + ' / ' + group.text;
+    const next = index + group.text.length;
+    assert.equal(group.line, line, at);
+    assert.equal(group.first, index, at);
+    assert.equal(group.start, syllables[index][0], at);
+    assert.equal(group.end, syllables[next]?.[0] ?? e, at);
+    assert.equal(group.text, syllables.slice(index, next).map(([, c]) => c).join(''), at);
+    assert.deepEqual(ids(group.steps), ids(vocab.candidates[group.text]), at);
+    let pending = Buffer.alloc(0);
+    for (const step of group.steps) {
+      const token = voiced[offset++];
+      assert.equal(step.id, token.id, at);
+      assert.equal(step.text, token.text, at);
+      assert.equal(step.first, index, at);
+      const onset = syllables[index][0];
+      assert.equal(step.at, token.text ? onset : (syllables[index-1][0]+onset)/2, at);
+      assert(step.at >= group.start && step.at < group.end, at);
+      const previous = stream.at(-1);
+      const frame = Math.ceil(step.at * FPS);
+      if (previous) assert(previous.frame < frame, at + ' commit collision');
+      // A sung pickup after a long rest starts with its own short cue.
+      const pickup = !previous || (index === 0 && step.at - lyrics[previous.line].e > .64);
+      const from = pickup ? step.at - (line === 61 ? .16 : line === 69 ? .27 : .34) : previous.step.at;
+      stream.push({line, step, frame, from});
+      const {options, rule, ids: offered} = step;
+      assert.equal(options.length, 3, at);
+      assert.equal(offered.length, 3, at);
+      assert.equal(new Set(offered).size, 3, at + ' duplicate next ID');
+      assert.equal(new Set(options.map(([label]) => label)).size, 3, at);
+      const rank = offered.indexOf(step.id);
+      assert(rank >= 0, at);
+      for (const [j, [name]] of options.entries()) {
+        const part = dictionary.get(offered[j]);
+        assert(part, at + ' absent vocabulary ID ' + offered[j]);
+        const decoder = new TextDecoder('utf-8', {fatal: true});
+        const decoded = decoder.decode(Buffer.concat([pending, part]), {stream: true});
+        if (decoded) {
+          assert.equal(decoder.decode(), '', at);
+          assert.equal(decoded, name, at + ' candidate spans multiple tokens');
         } else {
-          assert(Number.isInteger(row.percent) && row.percent > 0, at + ' percentage');
-          total += row.percent;
-          kept++;
+          assert.equal(name, part.toString('hex').toUpperCase().match(/../g).join(' '), at);
         }
       }
-      assert.equal(total, 100, at + ' displayed total');
-      if (tick === 100) assert.equal(kept, word.keep, at + ' retained count');
+      pending = token.text ? Buffer.alloc(0) : Buffer.concat([pending, bytes(token)]);
+      const weights = options.map(([, n]) => n);
+      assert(weights.every(n => Number.isInteger(n) && n > 0), at);
+      assert.equal(weights.reduce((a, b) => a+b), 100, at);
+      assert.deepEqual(weights, [...weights].sort((a,b) => b-a), at);
+      for (let tick = 0; tick <= 100; tick++) {
+        const rows = distribution(options, rule, tick/100);
+        assert.equal(rows.length, 3, at);
+        assert(rows[rank].percent !== null, at + ' selected a filtered ID');
+        let total = 0, kept = 0;
+        for (const [j, row] of rows.entries()) {
+          assert.equal(row.word, options[j][0], at + ' display slot');
+          if (row.reason !== null) {
+            assert(reasons.has(row.reason), at + ' filter reason');
+            assert.equal(row.percent, null, at + ' excluded percentage');
+          } else {
+            assert(Number.isInteger(row.percent) && row.percent > 0, at);
+            total += row.percent;
+            kept++;
+          }
+        }
+        assert.equal(total, 100, at + ' displayed total');
+        if (tick === 100) assert.equal(kept, step.keep, at);
+      }
+      sizes[step.keep - 1]++;
+      ranks[rank]++;
+      index += token.text.length;
     }
-    sizes[word.keep - 1]++;
-    ranks[rank]++;
-    if (next - index > 1) multi++;
-    index = next;
+    assert.equal(pending.length, 0, at + ' unfinished UTF-8 sequence');
+    assert.equal(index, next, at);
+    if (group.text.length > 1) multi++;
     words++;
   }
   assert.equal(index, syllables.length, 'Incomplete line ' + line);
   assert.equal(offset, voiced.length, 'Dropped token ID at ' + line);
   chars += index;
-  units += offset;
 }
-assert.deepEqual([chars, units, words, multi], [104, 84, 60, 38]);
+assert.deepEqual([chars, stream.length, words, multi], [104, 84, 60, 38]);
 assert(sizes.every(n => n > 0) && ranks.every(n => n > 0));
+assert.deepEqual(spoken[64][0].steps.map(s => s.options.map(r => r[0])),
+  [['想','说','问'],['得','了','过']]);
+assert.notDeepEqual(spoken[65][0].steps[1].options, spoken[65][1].steps[1].options);
 
-// Exercise both actual text renderers on the film's frame grid. Only the
-// submitted strings matter here, so a one-pixel drawing surface is enough.
+// Capture the actual drawing calls, including the strokes under the letters.
+// A future word or ID in a muted colour would still show up here.
 globalThis.Path2D = Path2D;
 const ctx = createCanvas(1, 1).getContext('2d');
-const labels = [], seen = new Set();
-ctx.fillText = s => { if (reasons.has(s) || s.endsWith('%')) labels.push(s); };
-ctx.strokeText = () => {};
+const ink = [], strokes = [], numbers = [], labels = [], candidates = [];
+const seen = new Set(), shown = new Set();
+const size = () => Number(ctx.font.match(/([0-9.]+)px/)?.[1]);
+ctx.fillText = s => {
+  if (reasons.has(s) || s.endsWith('%')) labels.push(s);
+  else if (size() > 60) ink.push(s);
+  else if (size() <= 25 && /^[\d·+ ]+$/.test(s)) numbers.push(s);
+  else if (size() === 41 || size() === 32) candidates.push(s);
+};
+ctx.strokeText = s => {if (size() > 60) strokes.push(s)};
 const lamps = choices(), camera = new PerspectiveCamera(), ball = new Vector3();
 camera.position.z = 10;
 camera.updateMatrixWorld();
-const nextWords = Object.values(spoken).flatMap(list =>
-  list.slice(1).map((w, i) => ({...w, from: list[i].start})))
-  .filter(w => w.line !== 78 && !beaconCues.some(cue => cue.sing === w.start));
+const value = r => r.reason ?? r.percent + '%';
+const first = Math.ceil((lyrics[61].s-.16)*FPS), end = Math.ceil(255.086*FPS);
 let tables = 0, beacons = 0;
-for (let frame = 202 * FPS; frame < 256 * FPS; frame++) {
+for (let frame = first; frame < end; frame++) {
   const t = frame / FPS;
   const lamp = beaconCues.find(c => t >= c.start && t < c.leave);
+  labels.length = 0;
   lamps.direct(t, camera, ball, 1080);
   lamps.labels(ctx, t);
   assert.equal(labels.length, lamp ? 3 : 0, 'Lamp handoff at ' + t);
   if (lamp && lamp.line !== 76) {
-    // Water and moon stay in physical slot order. Only the flying lights
-    // (line 76) interpolate their initial scores before the gate.
     const phase = (t - lamp.start) / (lamp.leave - lamp.start);
     const options = lamp.paths.map((name, i) => [name, lamp.initial[i]]);
-    const rows = distribution(options, spoken[lamp.line][lamp.word].rule, phase);
-    assert.deepEqual(labels, rows.map(r => r.reason ?? r.percent + '%'), 'Lamp timing at ' + t);
+    const rows = distribution(options, lamp.rule, phase);
+    assert.deepEqual(labels, rows.map(value), 'Lamp timing at ' + t);
+    assert.deepEqual(ink, rows.map((r,i) => r.reason ? lamp.words[i] : r.word), 'Lamp preview at ' + t);
   }
+  if (t >= beaconCues[0].leave && t < beaconCues[0].sing)
+    assert(ink.includes('没') && !ink.includes('没关系'), 'Uncommitted delivery at ' + t);
+  ink.length = strokes.length = numbers.length = candidates.length = 0;
   seaLyrics(ctx, {t});
-  // Every within-line table must be live from the preceding word's onset.
-  // After the last lamp departs, leave the vocal alone.
-  const next = nextWords.find(w => t >= w.from && t < w.start);
-  if (next) assert.equal(labels.length, 3, 'Late table for ' + next.text + ' at ' + t);
+  const line = lines.findLast(i => lyrics[i].s <= t);
+  const current = spoken[line] ?? [];
+  const committed = current.map(g => g.steps.filter(s => s.at <= t)).filter(g => g.length);
+  const text = letters(committed.flat());
+  const onset = stream.find(x => x.frame === frame);
+  if (onset || ink.length || strokes.length) {
+    assert.equal(ink.join(''), text, 'Early or missing lyric at ' + t);
+    assert.equal(strokes.join(''), text, 'Early or missing outline at ' + t);
+  }
+  if (line === 78) assert.equal(numbers.length, 0, 'Late ID at ' + t);
+  else if (onset || numbers.length)
+    assert.deepEqual(numbers, committed.flatMap(g => ids(g).flatMap((id,j) => j ? ['·', String(id)] : [String(id)])),
+      'Early ID or wrong separator at ' + t);
+  ink.length = 0;
+  const next = stream.find(x => x.step.at > t);
+  const handoff = next && beaconCues.find(c => c.sing === next.step.at);
+  if (next && next.line !== 78 && t >= next.from && !handoff)
+    assert.equal(labels.length, 3, 'Late table for ' + next.step.id + ' at ' + t);
   if (t >= beaconCues.at(-1).leave) assert.equal(labels.length, 0, 'Late percentage at ' + t);
   if (!labels.length) continue;
   assert.equal(labels.length, 3, 'Overlapping tables at ' + t);
+  if (!lamp) {
+    assert(next && !handoff, 'Unexpected table at ' + t);
+    const {step, from} = next;
+    const phase = (t-from)/(step.at-from);
+    const rows = distribution(step.options, step.rule, phase).reverse();
+    assert.deepEqual(labels, rows.map(value), 'Wrong conditional probability at ' + t);
+    assert.deepEqual(candidates, rows.map(r => r.reason === honest ? '没事' : r.word),
+      'Wrong next token at ' + t);
+    shown.add(step);
+  }
   let total = 0;
-  for (const value of labels) {
-    if (reasons.has(value)) seen.add(value);
+  for (const label of labels) {
+    if (reasons.has(label)) seen.add(label);
     else {
-      assert.match(value, /^[1-9]\d?%$|^100%$/, 'Invalid percentage at ' + t);
-      total += Number(value.slice(0, -1));
+      assert.match(label, /^[1-9]\d?%$|^100%$/, 'Invalid percentage at ' + t);
+      total += Number(label.slice(0,-1));
     }
   }
   assert.equal(total, 100, 'Incomplete displayed total at ' + t);
   if (lamp) beacons++;
   else tables++;
-  labels.length = 0;
 }
 assert.deepEqual(seen, reasons, 'Missing filter on screen');
-console.log(`Verified ${lines.length} lines, ${chars} syllables, ${units} IDs, ${words} choices (${multi} multi-character).`);
-console.log(`At lock, 1/2/3 candidates on ${sizes.join('/')} choices. Winning ranks 1/2/3 on ${ranks.join('/')} choices.`);
-console.log(`Checked ${tables} table frames and ${beacons} beacon frames. All ${seen.size} reasons appeared.`);
+assert.equal(shown.size, 78);
+console.log(`Verified ${lines.length} lines, ${chars} syllables, ${words} groups (${multi} multi-character), ${stream.length} next-ID decisions.`);
+console.log(`At lock, 1/2/3 candidates on ${sizes.join('/')} steps. Winning ranks 1/2/3 on ${ranks.join('/')} steps.`);
+console.log(`Checked ${end-first} frames. ${shown.size} tables (${tables} frames), 3 lamp choices (${beacons} frames). All ${seen.size} reasons appeared.`);
