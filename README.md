@@ -1,4 +1,6 @@
-# 稳稳地接住你
+# Catch the Dot
+
+《稳稳地接住你》的 Three.js 与 Remotion 音乐视频工程。目录与 npm 包名均为 `catch-the-dot`。
 
 全长 4 分 30.72 秒，1920 × 1080，逐行 50 fps，共 13,536 帧。用 Three.js 做实体场景、材质和相机，Remotion 按绝对帧号调度渲染。整首沿用项目里的音源。
 
