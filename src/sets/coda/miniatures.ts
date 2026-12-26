@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Studio,type XYZ,PI,TAU,sin,cos,frac,group,mesh,box,ring,dome,cylinder,tube,turn,weld,paint,lerp3} from '../vinyl/studio';
+import {Studio,type XYZ,PI,TAU,sin,cos,frac,smooth,range,group,mesh,box,ring,dome,cylinder,tube,turn,weld,paint,lerp3} from '../vinyl/studio';
 
 // A mechanical theatre of small working models. All placement is local to the
 // corresponding carousel platform, with the front facing the audience at +Z.
@@ -87,6 +87,8 @@ function vessel(s:Studio,slot:T.Group):Drive{
  star(seal,s.lacquer,0,0,-.035,.068);
  weld(details);
  return b=>{
+  // Broaden the moving reflection until the passenger clears the pond.
+  teal.roughness=.19+.14*(1-smooth(range(b,626.72,627.95)));
   sea.rotation.y=b*.38;
   boat.rotation.z=.055*sin(b*PI);boat.position.y=.21+.019*sin(b*PI);
  };

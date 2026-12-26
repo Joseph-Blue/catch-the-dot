@@ -11,6 +11,7 @@ const {outputFiles} = await build({
     export {choir} from './src/sets/afterglow/choir';
     export {approachSeat} from './src/sets/launch/fold';
     export {descent, shore} from './src/sets/afterglow/shore';
+    export {carousel} from './src/sets/coda/armillary';
     export {Object3D} from 'three';
     export {mkKeyboard, TypeCase} from './src/sets/keys/type';
     export {response, typing} from './src/sets/keys/response';
@@ -25,7 +26,7 @@ const {outputFiles} = await build({
 const source = Buffer.from(outputFiles[0].contents).toString('base64');
 const {FPS, beatAt, beatTime, frameState, lyrics, shakeEcho, choir, mkKeyboard, TypeCase, response, typing, Studio, cast,
   makeDrums, fillClock, stabs, Scene, PerspectiveCamera, MeshStandardMaterial, Vector3,
-  approachSeat, descent, shore, Object3D} =
+  approachSeat, descent, shore, carousel, Object3D} =
   await import('data:text/javascript;base64,' + source)
   .catch(err => { throw new Error('Cannot load performance score: ' + err.message); });
 
@@ -270,3 +271,21 @@ for (const [i, frame] of descentFrames.entries()) {
 }
 assert(glintShift < 7, 'Discontinuous sunset or reflection, px/frame = ' + glintShift);
 console.log('Sun and mirror across both splashes and the portrait, maximum px/frame',glintShift.toFixed(2));
+
+// The boat should pass the centreline at full compression. Check the
+// actual moving platform, not just the angle of its parent turntable.
+const stage = carousel(studio, new Object3D());
+function boatHolder(p) {
+  stage.pose(p);
+  const {x,y,z} = stage.slots[0].getWorldPosition(new Vector3());
+  return [Math.atan2(x,z), y];
+}
+const h = 1e-5;
+const left = boatHolder(2-h), centre = boatHolder(2), right = boatHolder(2+h);
+assert(Math.abs(centre[0]) < 1e-6 && centre[1] < left[1] && centre[1] < right[1], 'Boat stop missed beat 626');
+for (const [i, axis] of ['turn', 'lift'].entries()) {
+  const incoming = (centre[i]-left[i])/h, outgoing = (right[i]-centre[i])/h;
+  assert(Math.abs(incoming-outgoing) < .001, 'Velocity jump on boat ' + axis);
+}
+assert(left[0] < centre[0] && centre[0] < right[0], 'Reversal of the music box');
+replay(beatTime(625.4), beatTime(626.6), t => boatHolder(beatAt(t)-624));

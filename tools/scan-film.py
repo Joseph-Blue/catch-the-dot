@@ -202,6 +202,15 @@ def analyse(data, first):
         add('flash', i, i, before=rounded(d[i]), after=rounded(d[i+1]),
             across=rounded(d2[i+1]), mean_y=rounded(y[i]))
 
+    # A stranded piece of the moonlit sky used to vanish at the end of
+    # the iris. Unlike a flash it stays gone, so the skip test misses it.
+    # Compare the incoming frame with motion on both sides of the wipe.
+    dial = (frame[1:-1] >= ceil(BEATS[624]*FPS)) & (frame[1:-1] < ceil(BEATS[626]*FPS))
+    jump = d[1:-1] > np.maximum(18., 1.65*np.maximum(d[:-2], d[2:]))
+    for i in np.flatnonzero(dial & jump) + 1:
+        i = int(i)
+        add('moon_wipe', i, i, before=rounded(d[i-1]), delta=rounded(d[i]), after=rounded(d[i+1]))
+
     # Repeat reports name the duplicated frame(s), not the valid original.
     # Motion must break sharply on both sides, avoiding stills and quiet shots.
     for i, j in runs((d < .75) & ~black & ~tail & ~held & (np.arange(n) > 0)):
@@ -303,7 +312,7 @@ def main():
     if args.final:
         final_checks(args.video, video, audio, container, errors, summary)
     counts = {key:sum(e['kind'] == key for e in events)
-              for key in ('black', 'dark_background', 'flash', 'repeat', 'freeze', 'signoff', 'fade')}
+              for key in ('black', 'dark_background', 'flash', 'repeat', 'freeze', 'signoff', 'fade', 'moon_wipe')}
     if counts['black']:
         errors.append(f"{counts['black']} black interval(s) outside tail fade")
     if counts['signoff'] or counts['fade']:

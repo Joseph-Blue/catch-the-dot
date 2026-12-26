@@ -69,13 +69,22 @@ export function carousel(s:Studio,parent:T.Group){
    const retract=smooth(range(p,21.52,23.68)), spread=extend-retract;
    const close=smooth(range(p,23.52,25.95));
    const y=2.619+1.87*(smooth(range(p,17.2,20.16))-smooth(range(p,22,24.83)));
-   const angle=p<=2?-.102*sin(PI*p/2):p<8?(p-2)*PI/8-.046*sin(p*PI):3*PI/4+.41*(p-8)+.62*smooth(range(p,15.8,17.54))+.068*Math.max(p-20,0)**2;
-   slab.rotation.y=angle;
+   // Match the rocking boat's angular velocity to the first gear,
+   // without moving either stop or changing the subsequent dance.
+   const rock=-.102*sin(PI*p/2),gear=(p-2)*PI/8-.046*sin(p*PI);
+   const gap=abs(p-2);
+   const speedDelta=PI*(1/8-.046-.102/2);
+   const join=.5*speedDelta*gap*(1-smooth(range(gap,0,.46)));
+   slab.rotation.y=p<8?(p<=2?rock:gear)-join:
+     3*PI/4+.41*(p-8)+.62*smooth(range(p,15.8,17.54))+.068*Math.max(p-20,0)**2;
    slab.position.y=y;
    for(const [i,a] of arms.entries()){
      const h=frac(p*.5+i/4);
      const lob=4*h*(1-h);
-     const whack=exp(-abs(p-(2*i+2))*7);
+     const distance=abs(p-(2*i+2));
+     // The first spring rounds over at full compression before releasing.
+     const load=i===0&&distance<.24?distance*(1-(1-distance/.24)**2):distance;
+     const whack=exp(-load*7);
      const lift=(.11+lob*.49)*deploy;
      const stagger=i%2?.69:1.04;
      const z=1.32+3.42*stagger*spread;

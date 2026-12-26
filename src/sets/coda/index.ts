@@ -67,12 +67,15 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
    const marble=p>=24?(1-q(24,26.53))*.236+.355:
      .34+.221*q(10,12)+.052*(q(16,18)-q(22.5,23.7))+.038*k*q(10,12);
    const contact=Math.max(0,1-abs(p-Math.round(p/2)*2)*5)*.139;
-   const squash=(p>=1.75&&p<8.11)?contact:0;
+   const squash=p<3?.139*(1-smooth(sat(abs(p-2)/.24))):p<8.11?contact:0;
    let pos:XYZ=[0,core+.263*sin(p*PI),0];
    if(p<8){
      const stops=[center(0,0,.77+.021*sin(p*PI),0),center(1,.56,2.448,0),center(2,0,2.68,0),center(3,0,2,.78)];
      const i=Math.min(2,Math.max(0,Math.floor((p-2)/2)));
-     const t=u(2+2*i,4+2*i);
+     // Release from the compressed seat over a few frames. Keep the
+     // free flight and the next landing on their original beats.
+     const step=u(2+2*i,4+2*i);
+     const t=i===0?step*(1-.78*(1-sat(step/.218))**2):step;
      pos=lerp3(stops[i]!,stops[i+1]!,t);
      const fly=4*t*(1-t);
      pos[1]+=fly*(i===0?1.17:.946)-squash*.29;
@@ -121,7 +124,9 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
      const pull=q(.04,2.176);
      const radius=(p<2.176?mix(boxDistance,4.49,pull):.459+4.031*pull)
         +2.112*q(1.57,3.43)-1.155*approach;
-     aim(lerp3(pos,pin,coast*.909),radius,.21-.58*q(0,1.741)+.431*arc,.054+.236*coast+.081*arc,43+3*coast,-.039+.062*arc,1.49,.041+.238*sin(PI*coast),pos);
+     // Leave room for the turntable to carry the shot once the dial opens.
+     const yaw=.21-.355*q(0,1.93)-.225*q(2.25,5.46)+.431*arc;
+     aim(lerp3(pos,pin,coast*.909),radius,yaw,.054+.236*coast+.081*arc,43+3*coast,-.039+.062*arc,1.49,.041+.238*sin(PI*coast),pos);
    }else if(p<10){
      const drop=q(8.055,9.69),inward=q(8.79,9.834);
      const target=lerp3([0,5,4.984],[0,1.472,4.788],drop);
