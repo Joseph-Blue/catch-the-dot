@@ -3,7 +3,7 @@ python3 tools/master.py encode [startFrame ...]
 python3 tools/master.py mux
 python3 tools/scan-film.py .work/review.mp4 --final --report .work/scan/final.json
 
-ID=Clean node tools/take.mjs 0-16243
+ID=Clean node tools/take.mjs 0-16380
 python3 tools/master.py encode --clean [startFrame ...]
 python3 tools/master.py mux --clean
 """
@@ -17,7 +17,8 @@ from time import monotonic
 ROOT=Path(__file__).resolve().parents[1]
 WORK=ROOT/'.work'
 data=ROOT/'src/data'
-fps=loads((data/'film.json').read_text())['fps']
+film=loads((data/'film.json').read_text())
+fps=film['fps']
 timescale=fps*1000
 duration=loads((data/'features.json').read_text())['duration']
 beats=loads((data/'beat.json').read_text())['beats']
@@ -25,7 +26,7 @@ beats=loads((data/'beat.json').read_text())['beats']
 # have their own time marks between beats in sets/afterglow.
 cues=[beats[i] for i in (36,68,100,120,161,204,232,280,328,360,400,440,496)]
 cues.extend((216.03,beats[560],beats[584],247.89,beats[624],beats[652]))
-CUTS=[0,*(ceil(t*fps) for t in cues),round(duration*fps)]
+CUTS=[0,*(ceil(t*fps) for t in cues),round(duration*fps)+film['tailFrames']]
 parts=dict(zip(CUTS,CUTS[1:]))
 frames=WORK/'master'
 segments=WORK/'segments'

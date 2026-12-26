@@ -7,7 +7,7 @@ import {grooveEntry,makeDeck} from '../vinyl/deck';
 import {glints} from '../vinyl/accents';
 
 const {sin,cos,abs,exp,pow}=Math;
-const R=15;
+const R=15,pullback=185.19;
 const cues=lyrics.slice(22,24).flatMap(l=>l.words.filter(w=>w[1]==='没').map(w=>w[0]));
 
 // The microscopic shot lives in the stylus' frame. The rotating lacquer, sound
@@ -17,15 +17,16 @@ function point(x:number,y:number,z:number):XYZ{
 }
 function lacquer(root:T.Group){
   const surface=paint('#100f24',.203,.83);
+  const local={value:new T.Matrix4()},width={value:200};
   const ball={value:V(0,0,0)},motion={value:0},strike={value:0},bounce={value:new T.Vector3()};
   surface.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{ball,motion,strike,bounce});
+    Object.assign(shader.uniforms,{ball,motion,strike,bounce,local,width});
     shader.vertexShader='varying vec3 plate;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
-      plate=(modelMatrix*vec4(position,1.)).xyz;`);
-    shader.fragmentShader=`varying vec3 plate;uniform vec3 ball,bounce;uniform float motion,strike;\n`+
+      plate=position+vec3(15.,0.,0.);`);
+    shader.fragmentShader=`varying vec3 plate;uniform vec3 ball,bounce;uniform float motion,strike,width; uniform mat4 local;\n`+
     shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 eye=normalize(cameraPosition-plate);
+      vec3 eye=normalize((local*vec4(cameraPosition,1.)).xyz-plate);
       vec2 pc=vec2(15.-plate.x,plate.z);
       float x=length(pc)-15.,a=atan(pc.y,pc.x);
       float f=15.*a+motion;
@@ -44,7 +45,9 @@ function lacquer(root:T.Group){
       float d=length(rb-extent*mirrorEye);
       float shape=(1.-smoothstep(.27,.57,d))*smoothstep(0.,.3,extent);
       float contact=exp(-5.*dot(rb.xz,rb.xz))*exp(-4.*max(.0,ball.y-.46));
-      outgoingLight=outgoingLight*(1.-.79*contact)+vec3(.78,.013,.002)*shape*ridge*.54;
+      float detail=1.-smoothstep(2.,4.1,length(local[0].xyz));
+      outgoingLight=outgoingLight*(1.-.79*contact)+vec3(.78,.013,.002)*shape*ridge*.54*detail;
+      outgoingLight*=mix(.7,1.,detail);
       float tip=length(plate.xz+mirrorEye.xz*.61);
       outgoingLight+=vec3(.048,.27,.47)*exp(-4.*tip)*ridge;
       float spark=length(plate.xz);
@@ -57,6 +60,9 @@ function lacquer(root:T.Group){
       float echo=1.-smoothstep(.002,w,abs(front+.243));
       float light=exp(-5.*abs(front))*.11;
       outgoingLight+=vec3(1.,.67,.19)*(ripple+.68*echo+light)*pow(1.-age,1.75);
+      float rim=1.-smoothstep(.025,.085+fwidth(x),width-abs(x));
+      if(abs(x)>width)discard;
+      outgoingLight+=vec3(.99,.59,.16)*rim;
       #include <opaque_fragment>`);
   };
   surface.customProgramCacheKey=()=>'microgroove';
@@ -74,7 +80,7 @@ function lacquer(root:T.Group){
   // Broad central groove allows the subject to skim the lacquer without clipping.
   for(const p of profile)if(abs(p[0]-R)<1.4)p[1]*=.58;
   const disc=turn(root,surface,R,0,profile.reverse(),250);disc.castShadow=false;
-  return {ball,motion,strike,bounce};
+  return {ball,motion,strike,bounce,local,width};
 }
 
 function makeNeedle(s:Studio,root:T.Group){
@@ -160,6 +166,9 @@ function soundBars(s:Studio,root:T.Group){
   }
   return (motion:number,b:number,hit:number)=>{
     drum.rotation.y=-motion/R;
+    const sink=smooth(186.46,186.96,b);
+    drum.position.y=-.45*sink;
+    drum.scale.y=1-.96*sink;drum.visible=sink<1;
     for(let i=0;i<n*2;i++){
       const a=TAU*(i>>1)/n,d=(i%2?1:-1);
       const r=R-d*2.01;
@@ -242,11 +251,14 @@ function tail(root:T.Group){
   track.frustumCulled=false;root.add(track);
   const obj=new T.Object3D();
   return (b:number)=>{
+    const fade=1-smooth(pullback,185.82,b);
+    track.visible=fade>0;
+    if(!track.visible)return;
     for(let i=0;i<36;i++){
       const u=i/36,start=b-u*.68;
       obj.position.set(...dotAt(start));obj.lookAt(...dotAt(start-.016));
-      const w=.055*(1-u);
-      obj.scale.set(w,w,.107);obj.updateMatrix();track.setMatrixAt(i,obj.matrix);
+      const w=.055*(1-u)*fade;
+      obj.scale.set(w,w,.107*fade);obj.updateMatrix();track.setMatrixAt(i,obj.matrix);
     }
     track.instanceMatrix.needsUpdate=true;
   };
@@ -256,10 +268,10 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
   const s=new Studio(renderer);
   const crystal=group(s.world);
   const deck=makeDeck(s,crystal);
-  const root=group(s.world);
-  const base=lacquer(root),needle=makeNeedle(s,crystal),bars=soundBars(s,root);
+  const root=group(s.world),track=group(root);
+  const base=lacquer(track),needle=makeNeedle(s,crystal),bars=soundBars(s,track);
   const dot=dome(root,s.dotPaint,[0,0,0],.448,56);
-  const streak=tail(root),chips=swarf(crystal,dot);
+  const streak=tail(track),chips=swarf(crystal,dot);
   const sky=new T.Color('#273bff'),day=new T.Color('#fff4d6');
   const groundGlow=new T.PointLight('#ffbe41',.29,2.6);
   groundGlow.position.set(0,.28,.162);
@@ -267,10 +279,15 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
 
   function draw(f:FrameState){
     const b=f.beat;
-    const micro=b>=grooveEntry.beat&&b<186.32;
+    const closing=b>pullback;
+    const micro=b>=grooveEntry.beat;
+    root.position.set(0,0,0);
+    track.position.set(0,0,0);track.rotation.y=0;track.scale.setScalar(1);
+    base.local.value.identity();base.width.value=200;
+    deck.dot.visible=true;deck.base.position.y=0;
     deck.base.visible=!micro;root.visible=micro;
     s.world.background=micro?sky:day;
-    crystal.visible=b<186.32;
+    crystal.visible=!closing;
     crystal.position.set(0,0,0);crystal.scale.setScalar(1);
     let hit=.34*exp(-5*frac(b)),scratch=0;
     for(const t of cues){
@@ -288,17 +305,9 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
     if(crystal.visible){needle(b,hit);chips(b,hit)}
     const entry=smooth(177.12,grooveEntry.beat,b);
     if(!micro){
-      // Same moving cartridge and platter as the neighbouring shots.
-      const opening=b<180;
-      deck.draw(f,opening?'scratch':'deck',opening?1:0);
-      if(!opening){
-        const u=smooth(186.32,188,b);
-        const red:XYZ=[-1.94+.57*sin(b*2.1),.374+4*frac(b)*(1-frac(b))*.63,1.25*cos(.75*b)+.63];
-        const eye=V(...red).add(V(.026,.523,.301)).toArray();
-        s.aim(lerp3(eye,[-4.17,9.366,4.751],u),lerp3(red,[0,0,0],u),49,.22-.495*u,1.05,.42*(1-u));
-      }
+      deck.draw(f,'scratch',1);
       s.draw(renderer,f);
-      if(!entry||!opening)return;
+      if(!entry)return;
       // The cartridge and the enlarged groove share the same facets. Rebase
       // the taking camera on the tip before exposing the rising groove walls.
       s.camera.position.sub(crystal.position).divideScalar(crystal.scale.x);
@@ -329,11 +338,11 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
       }
       return;
     }
-    // One chase from the stylus to the match cut. The dolly travels on the
+    // One chase from the stylus to the LP. The dolly travels on the
     // groove's tangent, independent of the ball's rapid lateral oscillations.
     const reveal=smooth(grooveEntry.beat,179.5,b),rise=smooth(179.14,180.98,b);
     const follow=smooth(180.76,182.34,b),drift=smooth(182.04,184.75,b);
-    const close=smooth(185.19,186.32,b), lock=smooth(183.91,185.79,b);
+    const lock=smooth(183.91,185.79,b);
     const d=1.16+smooth(181.49,184,b)*(b-181.49)*3.03;
     const y=.79+1.38*arc((b-181.67)/2.54)**2+.97*arc((b-183.80)/2.37)**2;
     const center=lerp3(point(0,y,d),pos,.36+lock*.64);
@@ -345,9 +354,50 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
     const at=lerp3(lerp3(grooveEntry.at,[.78,.811,.271],reveal),
       lerp3([1.35,.73,.61],offset(1.71-1.48*smooth(182.05,183.51,b),-.86*smooth(181.37,182.68,b)*(1-smooth(183.43,184.62,b)),-.04),follow),rise);
     const roll=-.28+.415*reveal-.204*smooth(180.08,183.76,b)+.289*smooth(184.27,186.32,b);
-    s.aim(lerp3(eye,V(...pos).add(V(.04,.663,.39)).toArray(),close),lerp3(at,pos,lock),
-      49+4*rise+2*drift-6*close,roll,1.11,.36*(1-reveal)+.115*rise+.11*drift+.09*hit,
-      lerp3(at,pos,smooth(179.84,182.09,b)));
+    const focus=lerp3(at,pos,lock);
+    if(closing){
+      // Unwind the enlarged groove back onto the actual turning LP. Keep
+      // its tangent under the same ball while the brass keys fold flat.
+      // Keep the speaker tops and the tonearm behind the lacquer until the
+      // outside edge of the record has cleared them.
+      deck.base.position.y=-.59*(1-smooth(186.22,186.72,b))-8.8*(1-smooth(185.75,186.18,b));
+      deck.draw(f,'deck',0);
+      const seat=smooth(pullback,185.85,b),shrink=smooth(185.54,186.43,b);
+      const p=deck.dot.position;
+      const yaw=Math.atan2(p.z,-p.x)-Math.atan2(pos[2],R-pos[0]);
+      const ratio=Math.hypot(p.x,p.z)/Math.hypot(R-pos[0],pos[2]);
+      const scale=ratio**shrink;
+      const foot=V(pos[0],0,pos[2]);
+      root.position.set(p.x-pos[0],0,p.z-pos[2]).multiplyScalar(seat);
+      track.rotation.y=yaw*smooth(185.22,186.46,b);
+      // The first “没” presses down the rails with Dot. Keep the narrowing
+      // groove below the ball until it has rebounded clear of the key caps.
+      const press=.38*smooth(185.77,186.07,b)*(1-smooth(186.19,186.51,b));
+      track.scale.set(scale,scale*(1-press),scale);
+      track.position.copy(foot).sub(foot.clone().applyQuaternion(track.quaternion).multiplyScalar(scale));
+      track.position.y=.012*seat;
+      track.updateWorldMatrix(true,false);
+      base.local.value.copy(track.matrixWorld).invert();
+      // Expose the real rotating label through the centre. The album sleeve
+      // and controls appear from the other edge of the same annular strip.
+      const release=1-smooth(186.77,187.12,b);
+      if(b>=185.75)base.width.value=(2.48+11*(1-smooth(185.76,186.58,b))**2/scale)*release;
+      deck.base.visible=b>=185.75;deck.dot.visible=release===0;
+      root.visible=release>0;
+      dot.position.y=lerp(pos[1],p.y,seat);
+      dot.scale.lerp(deck.dot.scale.clone().multiplyScalar(.355/.448),seat);
+      base.ball.value.y=.448+Math.max(0,dot.position.y-.448*dot.scale.y)/track.scale.y;
+      const u=smooth(185.42,188,b);
+      // Pick up the incoming deck lens velocity as well as its exact pose.
+      const glide=(b-188)*smooth(187.18,188,b);
+      const delta=root.position.clone();delta.y=dot.position.y-pos[1];
+      const from=V(...eye).add(delta),target=V(...focus).add(delta);
+      s.aim(lerp3(from.toArray(),[-4.17+1.25*glide,9.366,4.751],u),lerp3(target.toArray(),[0,0,0],u),
+        55-6*u,lerp(roll,-.275+.1075*glide,u),1.11-.06*u,lerp(.225+.09*hit,.29*exp(-6*frac(b)),u));
+    }else{
+      s.aim(eye,focus,49+4*rise+2*drift,roll,1.11,.36*(1-reveal)+.115*rise+.11*drift+.09*hit,
+        lerp3(at,pos,smooth(179.84,182.09,b)));
+    }
     s.draw(renderer,f);
   }
   return {draw,dispose(){

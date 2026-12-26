@@ -12,6 +12,7 @@ Exit 1 for hard failures (or review flags with --strict), 2 for a scan error.
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
 from fractions import Fraction
 import json
+from math import ceil
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -20,11 +21,16 @@ import tempfile
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-FPS = json.loads((ROOT / 'src/data/film.json').read_text())['fps']
+FILM = json.loads((ROOT / 'src/data/film.json').read_text())
+FPS = FILM['fps']
 W, H = 96, 54
-DURATION = json.loads((ROOT / 'src/data/features.json').read_text())['duration']
-TOTAL = round(FPS * DURATION)
-FADE_FRAMES = round(.26 * FPS)
+AUDIO_SECONDS = json.loads((ROOT / 'src/data/features.json').read_text())['duration']
+TOTAL = round(FPS * AUDIO_SECONDS) + FILM['tailFrames']
+BEATS = json.loads((ROOT / 'src/data/beat.json').read_text())['beats']
+SIGNOFF, LOCK = (ceil(BEATS[b] * FPS) for b in (658, 660))
+FADE_START, FADE_END = round(271.10 * FPS), round(272.80 * FPS)
+BACKGROUND = np.ones((H, W), dtype=bool)
+BACKGROUND[47:52, 75:93] = False  # Exclude only the signoff from the final black field.
 
 
 def probe(path):
@@ -54,6 +60,36 @@ def measurements(path, first, expected):
                 (base/file.name).symlink_to(file.resolve())
             return decode_samples(base,first,expected)
     return decode_samples(path,first,expected)
+
+
+def signoff_levels(path, first, count):
+    # A 96x54 thumbnail cannot resolve the red cursor. Decode only the closing
+    # corner a second time, normalizing its size for the 4K composition.
+    levels = np.zeros((2, count), dtype=int)
+    start = max(SIGNOFF, first)
+    n = min(first+count, TOTAL) - start
+    if n <= 0:
+        return levels
+    cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-threads', '4']
+    if path.is_dir():
+        ext = next(x for x in ('jpeg', 'jpg', 'png') if (path / f'element-{start:05d}.{x}').is_file())
+        cmd += ['-framerate', str(FPS), '-start_number', str(start), '-start_number_range', '1',
+                '-i', path / f'element-%05d.{ext}']
+    else:
+        cmd += ['-ss', f'{(start-first)/FPS:.9f}', '-i', path]
+    crop = 'crop=iw/6:ih*64/1080:iw*1520/1920:ih*960/1080,scale=320:64:flags=area'
+    raw = sp.check_output(cmd + ['-map', '0:v:0', '-frames:v', str(n), '-filter_threads', '2',
+                                '-vf', crop, '-pix_fmt', 'rgb24', '-fps_mode', 'passthrough',
+                                '-f', 'rawvideo', 'pipe:1'])
+    if len(raw) != n * 320 * 64 * 3:
+        raise ValueError(f'Incomplete signoff decode from frame {start}')
+    rgb = np.frombuffer(raw, np.uint8).reshape(n, 64, 320, 3)
+    # Require ivory strokes across the full token and a distinct red bar.
+    ink = (rgb[:, 11:56, 13:292, :2].min(axis=3) > 180).reshape(n, 45, 3, 93)
+    red, green, blue = np.moveaxis(rgb[:, 14:56, 297:314].astype(np.int16), 3, 0)
+    cursor = (red > 190) & (red-green > 70) & (red-blue > 100)
+    levels[:, start-first:start-first+n] = ink.sum(axis=(1, 3)).min(axis=1), cursor.sum(axis=(1, 2))
+    return levels
 
 
 def decode_samples(path, first, expected):
@@ -92,12 +128,14 @@ def decode_samples(path, first, expected):
             chroma = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
             samples.append(np.column_stack((
                 y.mean(1), y.std(1), (y < 10).mean(1), d1, d2, d10,
-                r.mean(1), g.mean(1), b.mean(1), chroma.mean(1))))
+                r.mean(1), g.mean(1), b.mean(1), chroma.mean(1),
+                y.max(axis=1, where=BACKGROUND.ravel(), initial=0))))
         if proc.wait():
             raise ValueError(f'FFmpeg decoder exited with status {proc.returncode}')
     if not samples:
         raise ValueError('No frames decoded')
-    return np.concatenate(samples).T
+    data = np.concatenate(samples).T
+    return np.vstack((data, signoff_levels(path, first, data.shape[1])))
 
 
 def runs(mask):
@@ -111,22 +149,40 @@ def rounded(x):
 
 
 def analyse(data, first):
-    y, std, dark, d, d2, d10, r, g, b, chroma = data
+    y, std, dark, d, d2, d10, r, g, b, chroma, background_max, ink, cursor = data
     n = len(y)
     events = []
-    # Suppress only a contiguous, darkening tail ending at the known last frame.
-    # An isolated flash to black, even during the fade, remains a failure.
-    tail = np.zeros(n, dtype=bool)
-    if first + n == TOTAL and n > FADE_FRAMES and y[-1] < 10:
-        for i in range(n - 1, n - FADE_FRAMES - 1, -1):
-            if y[i] > 30 or (i and (y[i] > y[i-1]+1 or y[i-1]-y[i] > 10)):
-                break
-            tail[i] = True
 
     def add(kind, start, end, **detail):
         events.append(dict(kind=kind, first=first+start, last=first+end,
                            time=round((first+start)/FPS, 3), end=round((first+end)/FPS, 3),
                            **detail))
+
+    frame = np.arange(first, first+n)
+    signoff = (frame >= SIGNOFF) & (frame < TOTAL)
+    lit = (ink >= 220) & (cursor >= 32)
+    for i, j in runs(signoff & ~lit):
+        add('signoff', i, j, min_ink=int(ink[i:j+1].min()), min_cursor=int(cursor[i:j+1].min()))
+
+    # The turntable settles at beat 660. Its final pose is held in full light
+    # before a smoothstep fade. Check the fade independently of the corner.
+    locked = (frame >= LOCK) & (frame < FADE_START)
+    fading = (frame >= FADE_START) & (frame < TOTAL)
+    field = fading & (frame >= FADE_END)
+    p = np.clip((frame-FADE_START)/(FADE_END-FADE_START), 0, 1)
+    opacity = 1-p*p*(3-2*p)
+    dy = np.diff(y, prepend=y[0])
+    # Fit to the final tenth of a second at full brightness. An isolated
+    # segment starting inside the fade uses the measured 79-luma reference.
+    reference = locked & (frame >= FADE_START-round(.1*FPS))
+    level = np.median(y[reference]) if reference.any() else 79.
+    bad_fade = (locked & ((y < 60) | (std < 45))) | (fading & (
+        (np.abs(y-level*opacity) > 3) | (dy > 1) | (dy < -4)))
+    bad_fade |= field & (background_max > 10)
+    for i, j in runs(bad_fade):
+        add('fade', i, j, mean_y=rounded(y[i:j+1].mean()), peak=rounded(background_max[i:j+1].max()))
+    tail = fading & (y < 30) & lit & ~bad_fade
+    held = locked & lit & ~bad_fade
 
     black = ((dark >= .978) | ((y < 8) & (std < 6))) & ~tail
     for i, j in runs(black):
@@ -148,7 +204,7 @@ def analyse(data, first):
 
     # Repeat reports name the duplicated frame(s), not the valid original.
     # Motion must break sharply on both sides, avoiding stills and quiet shots.
-    for i, j in runs((d < .75) & ~black & ~tail & (np.arange(n) > 0)):
+    for i, j in runs((d < .75) & ~black & ~tail & ~held & (np.arange(n) > 0)):
         if j-i >= 9:
             if np.median(d10[i+9:j+1]) < 1.2:
                 add('freeze', i-1, j, mean_delta=rounded(d[i:j+1].mean()))
@@ -168,6 +224,9 @@ def analyse(data, first):
                    mean_rgb=[rounded(x.mean()) for x in (r, g, b)],
                    mean_chroma=rounded(chroma.mean()), mean_motion=rounded(d.mean()),
                    fade_tail_frames=int(tail.sum()), flat_runs=len(flat))
+    if signoff.any():
+        summary.update(signoff_frames=int(signoff.sum()), min_ink=int(ink[signoff].min()),
+                       min_cursor=int(cursor[signoff].min()), signoff_only_frames=int(field.sum()))
     return summary, sorted(events, key=lambda x: x['first']), flat
 
 
@@ -194,12 +253,11 @@ def final_checks(path, video, audio, container, errors, summary):
         summary['audio_seconds'] = float(audio[0].get('duration', 0))
         if not same:
             errors.append('AAC bitstream differs from public/audio/master.m4a')
-    # The music ends a fraction of a frame after the last whole video frame.
-    # Keep the entire mastered track and test each timeline independently.
+    # The picture continues in silence. Do not trim or pad the mastered AAC.
     summary['container_seconds'] = float(container.get('duration', 0))
     for s in [video, *audio, container]:
         kind = s.get('codec_type', 'container')
-        target = {'video': TOTAL/FPS, 'audio': DURATION, 'container': max(TOTAL/FPS, DURATION)}[kind]
+        target = {'video': TOTAL/FPS, 'audio': AUDIO_SECONDS, 'container': TOTAL/FPS}[kind]
         if abs(float(s.get('start_time', -1))) > .001 or abs(float(s.get('duration', 0))-target) > .001:
             errors.append(f"{kind} start or duration outside 1 ms tolerance")
     raw = sp.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
@@ -245,9 +303,11 @@ def main():
     if args.final:
         final_checks(args.video, video, audio, container, errors, summary)
     counts = {key:sum(e['kind'] == key for e in events)
-              for key in ('black', 'dark_background', 'flash', 'repeat', 'freeze')}
+              for key in ('black', 'dark_background', 'flash', 'repeat', 'freeze', 'signoff', 'fade')}
     if counts['black']:
         errors.append(f"{counts['black']} black interval(s) outside tail fade")
+    if counts['signoff'] or counts['fade']:
+        errors.append('End token, cursor or closing fade failed')
     result = dict(file=str(args.video), video=video, audio=audio, summary=summary,
                   counts=counts, errors=errors, events=events, flat=flat)
     print(args.video, json.dumps(summary), json.dumps(counts))

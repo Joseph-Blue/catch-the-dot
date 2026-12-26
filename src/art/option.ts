@@ -4,7 +4,7 @@ import {font} from './draw';
 
 // Three full-width characters, or a two-word filter reason, fit without
 // compressing the letterforms. Reserve the same columns on every frame.
-export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candidate,lock:number,alpha:number){
+export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candidate,lock:number,alpha:number,held=false){
  if(alpha<=0)return;
  const {word,percent,reason}=choice;
  // Once a thought has been explicitly rejected it can finish in prose.
@@ -40,10 +40,10 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
  c.font=typeset(size);c.textAlign='right';c.lineWidth=filtered?3.8:2.8;
  const measure=c.measureText(value).width;
  if(measure>width)c.font=typeset(size*width/measure);
- c.strokeText(value,367,baseline,width);
+ if(!held)c.strokeText(value,367,baseline,width);
  c.shadowColor='transparent';
  if(personal)c.fillStyle='#d8ccca';
- c.fillText(value,367,baseline,width);
+ if(!held)c.fillText(value,367,baseline,width);
  c.fillStyle=light;
  c.font=face;c.textAlign='left';
  c.fillText(text,20,base,126);
@@ -57,6 +57,7 @@ export function option(c:CanvasRenderingContext2D,x:number,y:number,choice:Candi
   c.shadowColor=glow;c.shadowBlur=6*scale;
   c.fill();c.restore();
  }
+ if(held){c.restore();return}
  // A narrow dark keyline keeps the waterline readable across the sun.
  const start=161,w=102;
  c.lineCap='round';c.beginPath();c.moveTo(start,0);c.lineTo(start+w,0);

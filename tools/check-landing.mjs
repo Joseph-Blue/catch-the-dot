@@ -14,9 +14,12 @@ const {outputFiles:[bundle]}=await build({
 const code=Buffer.from(bundle.contents).toString('base64');
 const {T,airmail,folder,cast,FPS,frameState,beatTime}=await import('data:text/javascript;base64,'+code);
 const material=()=>new T.MeshBasicMaterial();
-const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(49,16/9,.05,80);
 const studio={dotPaint:material(),lacquer:material(),ultramarine:material(),ivory:material(),ebony:material(),
- aim(eye,target){camera.position.set(...eye);camera.lookAt(...target)}};
+ aim(eye,target,fov){
+  camera.fov=fov;camera.updateProjectionMatrix();
+  camera.position.set(...eye);camera.lookAt(...target);camera.updateMatrixWorld();
+ }};
 const actor=cast(studio.dotPaint);
 const ride=airmail(studio,scene,material(),dock=>folder(studio,dock,1,true));
 const {world,ball}=ride(16),glider=ball.parent,radius=ball.geometry.parameters.radius;
@@ -95,7 +98,11 @@ function sample(t){
   return box;
  };
  const dot=solid(ball),wing=solid(glider);
- assert(surfaceGap(glider)>=-eps,'Dot crosses glider'+where);
+ const foldGap=surfaceGap(glider);
+ assert(foldGap>=-eps,'Dot crosses glider'+where);
+ const screen=dot.getCenter(point).project(camera);
+ const x=960*(1+screen.x),y=540*(1-screen.y);
+ const spread=(dot.max.x-dot.min.x)/(dot.max.z-dot.min.z);
  const state=pads.map(({g,plate,check},i)=>{
   const pad=solid(g),top=bounds(plate).max.y;
   // During deployment the wing tip passes the circular rim diagonally.
@@ -108,7 +115,7 @@ function sample(t){
   leastWing=Math.min(leastWing,clearance);
   if(pad.intersectsBox(dot))assert(surfaceGap(g)>=-eps,'Pad or check crosses Dot'+where);
   const gap=dot.min.y-top;
-  return {gap,top,check:check.visible,stretch:(dot.max.y-dot.min.y)/(2*radius),
+  return {gap,top,x,y,foldGap,spread,check:check.visible,stretch:(dot.max.y-dot.min.y)/(2*radius),
    offset:Math.hypot(ball.matrixWorld.elements[12]-center[12],ball.matrixWorld.elements[14]-center[14])};
  });
  actor.restore();
@@ -121,11 +128,27 @@ const hz=FPS*8;
 for(let n=Math.ceil(beatTime(248)*hz);n<=Math.floor(beatTime(255.2)*hz);n++)sample(n/hz);
 for(const [i,hit] of hits.entries()){
  const at=dt=>sample(beatTime(hit+dt))[i];
- const impact=at(0),load=at(.025),rebound=at(.26),rest=at(.46);
+ const impact=at(0),load=at(.1),rebound=at(.26),rest=at(.46);
  assert(impact.offset<.15&&Math.abs(impact.gap)<eps,'Missed pad on beat '+hit);
  assert(load.top<impact.top&&Math.abs(load.gap)<eps,'Lost support under load on beat '+hit);
+ assert(load.spread>1.15,'Missing overhead squash on beat '+hit);
  assert(impact.stretch<1&&rebound.stretch>1&&rebound.gap>.05,'Missing elastic rebound on beat '+hit);
  assert(!load.check&&rebound.check&&rest.check,'Incorrect check timing on beat '+hit);
  assert(Math.abs(rest.top-impact.top)<eps,'Pad did not spring back on beat '+hit);
 }
-console.log('Landing', {hits,samples:count,leastRear,leastFlap,leastWing});
+
+// The middle bounce must touch the paper, load it and leave it again.
+const fold=dt=>sample(beatTime(252+dt))[0];
+const land=fold(0),press=fold(.10),launch=fold(.34);
+assert(land.foldGap<eps&&press.foldGap<eps&&press.y>land.y,'Missed the paper crease');
+assert(press.spread>1.1&&launch.foldGap>.16,'Missing glider rebound');
+for(const [start,end] of [[250.35,252],[252.21,254.26]]){
+ const at=b=>sample(beatTime(b))[0].y;
+ assert(at((start+end)/2)<Math.min(at(start),at(end))-110,'Flat arc after '+start);
+}
+// At the native export rate, a reversal in one frame reads as a cut.
+const track=[];
+for(let n=Math.ceil(beatTime(248)*FPS);n<=Math.floor(104.64*FPS);n++)track.push(sample(n/FPS)[0].x);
+const maxChange=Math.max(...track.slice(2).map((x,i)=>Math.abs(x-2*track[i+1]+track[i])));
+assert(maxChange<5,'Abrupt horizontal reversal before minimizing');
+console.log('Landing', {hits,samples:count,leastRear,leastFlap,leastWing,maxChange});

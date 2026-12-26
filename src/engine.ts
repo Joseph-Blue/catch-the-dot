@@ -16,6 +16,7 @@ import {createVinyl} from './sets/vinyl';
 import {endToken} from './sets/vinyl/reply';
 import {createTransfer} from './sets/transfer';
 import {deskLyrics,switchToDesk} from './sets/transfer/letter';
+import {inFlight,makeGlide} from './sets/transfer/glide';
 import {createPinball} from './sets/pinball';
 import {pinLyrics} from './art/pinLyrics';
 import {createSorter} from './sets/sorter';
@@ -52,6 +53,7 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.NoToneMapping;
  const post=finish(renderer,width,height),c=post.c;
+ let glide:ReturnType<typeof makeGlide>|undefined;
  let credits:ReturnType<typeof openingCredits>|undefined;
  const instances=new Map<SetFactory,SetInstance>();
  // Keep both cameras alive while one stage passes behind another. Refresh
@@ -82,10 +84,21 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
   if(!make)throw new Error(`Missing scene for ${section}`);
   const overlap=(b>fanfare&&b<36)||(make===createPiano&&(b<44||b>keysDown));
   const rear=booth?acquire(createTower).orchestra!(f):overlap?acquire(createVinyl).orchestra!(f):undefined;
-  const fresh=!instances.has(make);
-  const set=acquire(make);
-  if(fresh)set.draw(f,rear);
-  set.draw(f,rear);
+  function shoot(factory:SetFactory,frame:typeof f){
+   const fresh=!instances.has(factory);
+   const set=acquire(factory);
+   if(fresh)set.draw(frame,rear);
+   set.draw(frame,rear);
+   return set;
+  }
+  const crossing=inFlight(b);
+  if(crossing){
+   glide??=makeGlide(renderer,width,height);
+   shoot(createTransfer,{...f,beat:Math.min(279.999,b),section:'expect'});
+   glide.capture();
+  }else if(glide){glide.dispose();glide=undefined}
+  const set=crossing ? shoot(createPinball,{...f,beat:Math.max(280,b),section:'pledge'}) : shoot(make,f);
+  if(crossing)glide!.draw(b);
   if(b>=36&&b<56){
    (credits??=openingCredits()).draw(renderer,f);
   }else if(credits){credits.dispose();credits=undefined}
@@ -95,10 +108,10 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
   let bare=false;
   // The credit sequence, on-set lettering, instruments and match wipes belong
   // to the scene. Switch only the sung overlay and its associated highlights.
-  if(section==='encore'&&b>=658)endToken(c,b);
+  const signoff=section==='encore'&&b>=658;
+  if(signoff)endToken(c);
   else if(!captions){
    if(section==='scratch'&&b>=231.19)switchToDesk(c,f);
-   else if(make===createTransfer&&b>=278.25)deskLyrics(c,f);
    else if(make===createPinball)pinLyrics(c,f);
    else bare=true;
   }
@@ -115,7 +128,9 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
   else if(b>=328&&b<400)punchLyrics(c,f);
   else if(b>=400&&b<496)paperLyrics(c,f);
   else bare=true;
-  post.render(f,false,bare&&!lifting,0,1-smooth(269.926,DURATION,t))
+  // Hold the final smile through the release, fade the record over
+  // 102 frames and leave only the illuminated mark for 12 frames.
+  post.render(f,false,bare&&!lifting,0,1-smooth(DURATION-1.9,DURATION-.2,t),signoff);
  }
- return {draw,dispose(){credits?.dispose();for(const set of instances.values())set.dispose();post.dispose();renderer.dispose()},stats(){return renderer.info.memory}};
+ return {draw,dispose(){glide?.dispose();credits?.dispose();for(const set of instances.values())set.dispose();post.dispose();renderer.dispose()},stats(){return renderer.info.memory}};
 }

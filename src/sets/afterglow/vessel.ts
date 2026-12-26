@@ -4,12 +4,16 @@ import {Atmosphere,params,V} from './helpers';
 const paperVS=`
 attribute vec3 graphic;
 attribute float stamp;
+attribute vec3 miniature;
+uniform float nest;
 varying float print;
 varying vec3 world,tint,localN,p;
 void main(){
   p=position;print=stamp;
   tint=graphic;
-  world=(modelMatrix*vec4(position,1.)).xyz;
+  vec3 placed=position;
+  if(nest>0.)placed=mix(position,miniature,nest);
+  world=(modelMatrix*vec4(placed,1.)).xyz;
   localN=normalize(mat3(modelMatrix)*normal);
   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }
@@ -184,6 +188,7 @@ function hull(){
     }
   }
   // Two folded triangular leaves form the raised central ridge of the boat.
+  const ridgeStart=pos.length;
   const tip:Point=[.51,1.52,-.098];
   const stern:Point=[1.64,.243,0];
   const foremost:Point=[-.43,.243,-.027];
@@ -211,6 +216,16 @@ function hull(){
     }
   }
   const g=new T.BufferGeometry();
+  // Fold the hull and mast separately to their landmarks in coda/miniatures.
+  // The ink stays on the original paper coordinates as each facet moves.
+  const miniature:number[]=[];
+  for(let i=0;i<pos.length;i+=3){
+    const x=pos[i],y=pos[i+1],z=pos[i+2];
+    if(i<ridgeStart)miniature.push(x*1.319/2.34,y*.694/1.05,z*.45/.721);
+    else miniature.push(.645+(x-.51)*(x<.51?.492/.94:.367/1.13),
+      .161+(y-.243)*.992/1.277+.114*Math.max(0,x-.51)/1.13,(z+.098)*.236/.455-.041);
+  }
+  g.setAttribute('miniature',new T.Float32BufferAttribute(miniature,3));
   g.setAttribute('stamp',new T.Float32BufferAttribute(mark,1));
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('graphic',new T.Float32BufferAttribute(clr,3));
@@ -218,9 +233,10 @@ function hull(){
   return g;
 }
 export function vessel(u:Atmosphere){
-  const mat=new T.ShaderMaterial({uniforms:u,vertexShader:paperVS,fragmentShader:paperFS,side:T.DoubleSide});
+  const nest={value:0};
+  const mat=new T.ShaderMaterial({uniforms:{...u,nest},vertexShader:paperVS,fragmentShader:paperFS,side:T.DoubleSide});
   const boat=new T.Mesh(hull(),mat);
   const ruby=new T.Mesh(new T.SphereGeometry(1,96,64),new T.ShaderMaterial({uniforms:u,vertexShader:ballVS,fragmentShader:ballFS}));
   const center=V(-.644,.716,.037);
-  return {boat,ruby,center};
+  return {boat,ruby,center,nest};
 }

@@ -210,7 +210,10 @@ void main(){
   vec2 xy=p-boatPlace.xz;
   float boat=length(xy*vec2(.51,1.07));
   float wake=boat-.06*sin(6.*boat+epoch)+.12*w3.y;
-  float rim=exp2(-sq(wake-.81)*4.6);
+  // A sheet falling from the sky has no wake. Grow the near-field
+  // shadow and surface disturbance directly below the descending hull.
+  float contact=1.-smoothstep(.16,.76,boatPlace.y);
+  float rim=exp2(-sq(wake-.81)*4.6)*contact;
   grad+=xy*vec2(.5,.75)*sin(wake*27.-epoch*5.)*rim*.036;
   grad+=ripple.xy;
   vec3 n=normalize(vec3(grad.x,1.,grad.y));
@@ -230,7 +233,7 @@ void main(){
   water=mix(water,vec3(.015,.042,.136),.45);
   float specular=.235+.704*glancing;
   vec3 col=mix(water,sky,specular);
-  col*=1.-.31*exp2(-boat*boat*1.46);
+  col*=1.-.31*exp2(-boat*boat*1.46)*contact;
   vec2 d=p-jewel.xz;
   float shine=exp2(-abs(d.x+w3.y*.21)*4.-1.58*abs(d.y));
   col+=vec3(.5,.075,.021)*shine*.96*exp2(-jewel.y*.87);

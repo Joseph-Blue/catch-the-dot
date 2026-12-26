@@ -255,7 +255,7 @@ camera.position.z = 10;
 camera.updateMatrixWorld();
 const value = r => r.reason ?? r.percent + '%';
 const first = Math.ceil((lyrics[61].s-.16)*FPS), end = Math.ceil(255.086*FPS);
-let tables = 0, beacons = 0;
+let tables = 0, beacons = 0, waitingFrames = 0;
 for (let frame = first; frame < end; frame++) {
   const t = frame / FPS;
   const lamp = beaconCues.find(c => t >= c.start && t < c.leave);
@@ -270,6 +270,11 @@ for (let frame = first; frame < end; frame++) {
   }
   if (lamp && frame === Math.ceil(lamp.start*FPS))
     assert.deepEqual(lampNumbers, lamp.ids.map(id => '['+id+']'), 'Missing beacon IDs at ' + t);
+  if (lamp?.line === 76) {
+    assert.deepEqual(labels, ['57%', '43%', topP], 'Unstable sky selection at ' + t);
+    assert.deepEqual(ink, ['想','等','陪'], 'Missing sky selection at ' + t);
+    waitingFrames++;
+  }
   if (lamp && lamp.line !== 76) {
     const phase = (t - lamp.start) / (lamp.leave - lamp.start);
     const options = lamp.paths.map((name, i) => [name, lamp.initial[i]]);
@@ -350,6 +355,7 @@ for (let frame = first; frame < end; frame++) {
 assert.deepEqual(seen, reasons, 'Missing filter on screen');
 assert.equal(examples.size, 0, 'Unvisited token examples');
 assert.equal(shown.size, 78);
+assert(waitingFrames >= FPS, 'Keep all three sky choices readable for at least one second');
 console.log(`Verified ${lines.length} lines, ${chars} syllables, ${words} groups (${multi} multi-character), ${stream.length} next-ID decisions.`);
 console.log(`At lock, 1/2/3 candidates on ${sizes.join('/')} steps. Winning ranks 1/2/3 on ${ranks.join('/')} steps.`);
 console.log(`Checked ${end-first} frames. ${shown.size} tables (${tables} frames), 3 lamp choices (${beacons} frames). All ${seen.size} reasons appeared.`);

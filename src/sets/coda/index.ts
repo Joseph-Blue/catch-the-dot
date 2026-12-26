@@ -7,6 +7,8 @@ import {makeMiniatures} from './miniatures';
 import {carousel,orrery,celebration,spindle} from './armillary';
 
 import {planetarium} from './planetarium';
+import {boxDistance} from '../afterglow';
+import {moonDial} from './moonDial';
 
 export function createCoda(renderer:T.WebGLRenderer):SetInstance{
  const s=new Studio(renderer),sky=planetarium(s);
@@ -14,6 +16,7 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
  const shaft=spindle(s,clockwork),platform=carousel(s,clockwork),show=makeMiniatures(s,platform.slots);
  const heavens=orrery(s,clockwork),burst=celebration(s,s.world);
  const ball=dome(s.world,s.dotPaint,[0,0,0],.34,64);
+ let dial:ReturnType<typeof moonDial>|undefined;
  const deck=makeDeck(s);
  // Groups carry their own sort order. Keep all descendants of the deck
  // under the planetarium so its opening aperture exposes the whole room.
@@ -115,7 +118,9 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
    if(p<8){
      const coast=q(0,2),arc=q(1.23,8),approach=q(6.29,8);
      const pin:XYZ=[.161*q(2,3.21)-.161*q(4,5.31),4.07+1.272*q(1.86,3.64)-.342*approach,4.42+.239*q(2,4)+.325*approach];
-     const radius=.459+4.031*q(.04,2.176)+2.112*q(1.57,3.43)-1.155*approach;
+     const pull=q(.04,2.176);
+     const radius=(p<2.176?mix(boxDistance,4.49,pull):.459+4.031*pull)
+        +2.112*q(1.57,3.43)-1.155*approach;
      aim(lerp3(pos,pin,coast*.909),radius,.21-.58*q(0,1.741)+.431*arc,.054+.236*coast+.081*arc,43+3*coast,-.039+.062*arc,1.49,.041+.238*sin(PI*coast),pos);
    }else if(p<10){
      const drop=q(8.055,9.69),inward=q(8.79,9.834);
@@ -145,6 +150,11 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
    sky(p);
    burst(p,5.86-3.843*flight,ball.position);
    s.draw(renderer,f);
+   if(p<1.72){
+     (dial??=moonDial(renderer,s.camera,ball.position)).draw(f,p/1.72);
+   }else if(dial){
+     dial.dispose();dial=undefined;
+   }
  }
- return {draw,dispose:()=>s.dispose()};
+ return {draw,dispose:()=>{dial?.dispose();s.dispose()}};
 }

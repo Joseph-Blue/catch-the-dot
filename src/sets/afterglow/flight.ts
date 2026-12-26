@@ -154,7 +154,7 @@ export function migration(u:Atmosphere){
   const departure=new T.Quaternion(),dive=new T.Quaternion();
   const cruising=place(),ahead=place();
   const scale=V();
-  function draw(t:number){
+  function draw(t:number,fleetTime:number){
     cluster.visible=t>=215.86&&t<253.29;
     if(!cluster.visible)return;
     let path:Route=takeoff,n=276,drift=0,segments=42,trail=.69;
@@ -172,8 +172,9 @@ export function migration(u:Atmosphere){
     const step=.00284;
     for(let i=0;i<n;i++){
       const seed=birds[i];
-      path(seed,t,locale);
-      path(seed,t+step,next);
+      const at=i===0?t:fleetTime;
+      path(seed,at,locale);
+      path(seed,at+step,next);
       const leaving=i===0&&path===launch&&t<239.22;
       if(leaving){
         chase(seed,t,cruising);
@@ -209,7 +210,7 @@ export function migration(u:Atmosphere){
       const hue=i===0?warm:seed.b>.69?cool:seed.a>.54?pearl:warm;
       for(let j=0;j<=detail;j++){
         const age=length*j/detail;
-        path(seed,t-age,point);
+        path(seed,at-age,point);
         dir.copy(point.p);
         dir.z+=age*drift;
         trails.plot(i,j,dir,hue,intensity);

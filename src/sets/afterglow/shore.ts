@@ -20,11 +20,37 @@ export function travel(a:Lens,b:Lens,q:number):Lens{
     sun:mix('sun'),height:mix('height'),radius:mix('radius'),lift:mix('lift')
   };
 }
-export function shore(t:number,ball:Vector3):Lens{
-  const a=progress(203.0765,205.424,t);
-  const portrait={aim:ball.clone().add(V(0,-.045,0)),yaw:-.48+.21*a,tilt:.068-.072*a,
+// One celestial direction for the paper fold, the splash and the first
+// portrait. Only the lens moves, for both the direct and reflected views.
+export const sunsetLight={sun:.126,height:.117,radius:.059};
+// Allow negative lead time while moving into the portrait. Blend the
+// complete pose, including its velocity, so no lead term can leak at 492.
+function firstPortrait(t:number,ball:Vector3):Lens{
+  const a=Math.min(1,(t-203.0765)/(205.424-203.0765));
+  return {aim:ball.clone().add(V(0,-.045,0)),yaw:-.48+.21*a,tilt:.068-.072*a,
     range:2.13+.29*a,fov:38,x:.684,y:.584+.049*a,roll:-.047+.062*a,
-    sun:.605,height:.117,radius:.038,aperture:.014,lift:0};
+    ...sunsetLight,aperture:.014,lift:0};
+}
+export function descent(t:number,b:number,mast:Vector3,seat:Vector3):Lens{
+  // One level horizon through both impacts. The downward tilt eases out as
+  // the mast drops away, leaving enough space above the sail for the catch.
+  const pull=ease(481.48,485.26,b),zoom=ease(488,492,b);
+  const fall=progress(488,492,b);
+  const level=b<488?2.25+.49*(488-b):.68+(1-fall)**2*(1.57+1.18*fall);
+  const aim=mast.clone().lerp(V(.01-.2*zoom,level,0),ease(481.66,484,b));
+  const landing={aim,yaw:-.443-.036*zoom,tilt:.112-.022*pull+.01*zoom,
+    range:5.4+.63*ease(480,482,b)+5.59*pull-5.62*zoom,fov:42,
+    x:.5-.008*zoom,y:.512-.019*pull+.049*zoom,roll:0,
+    ...sunsetLight,aperture:.004-.0027*pull+.0015*zoom,lift:0};
+  if(b<=492)return landing;
+  const close=ease(492,496,b),portrait=firstPortrait(t,seat);
+  const lens=travel(landing,portrait,close);
+  // The dolly runs on a straight rail until the portrait takes over.
+  lens.range=lerp(landing.range,portrait.range,close);
+  return lens;
+}
+export function shore(t:number,ball:Vector3):Lens{
+  const portrait=firstPortrait(t,ball);
   const b=progress(205.424,208.675,t);
   const wide={aim:V(0,.59,0),yaw:-.115+.16*b,tilt:.16-.075*b,
     range:10.78+5.98*b,fov:38,x:.744-.121*ease(.02,1,b),y:.634+.049*ease(.02,1,b),

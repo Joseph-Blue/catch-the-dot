@@ -1,11 +1,10 @@
 import * as T from 'three';
 import {font, type Ctx} from '../../art/draw';
-import {circle, ink, milk, paper, print, range, red, smooth, TAU, texture} from './studio';
+import {circle, ink, milk, paper, print, range, red, TAU, texture} from './studio';
 
-// One last token follows the imprint. The cursor pulses without disappearing.
+// One last token follows the imprint. It stays lit after the record fades.
 const signoff='<|endoftext|>|';
-export function endToken(c:Ctx,beat:number){
-  const alpha=smooth(range(beat,658,658.29));
+export function endToken(c:Ctx){
   const cursor=signoff.slice(-1);
   c.save();
   c.font=font(34,'mono');
@@ -14,10 +13,9 @@ export function endToken(c:Ctx,beat:number){
   c.shadowColor='#08061b';
   c.shadowBlur=5*c.getTransform().a;
   c.fillStyle=milk;
-  c.globalAlpha=.93*alpha;
+  c.globalAlpha=1;
   c.fillText(signoff.slice(0,-1),1836-c.measureText(cursor).width,1006);
   c.fillStyle='#ff6340';
-  c.globalAlpha=alpha*(.8+.2*Math.cos(Math.PI*(beat-658.3)));
   c.fillText(cursor,1836,1006);
   c.restore();
 }

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { Studio, group, mesh, box, paint, flat, dome, weld, tube, PI, TAU, type XYZ, type XY } from '../vinyl/studio';
+import { createBreakout,landingView } from '../breakout';
+import { envelope,deliver } from './delivery';
 import { makeDrums } from '../vinyl/drums';
 import { TypeCase } from '../keys/type';
 import { smooth, lerp, arc, ramp, pop, hash } from '../../time';
@@ -11,9 +13,14 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
   s.key.position.set(-4,6,10);
   const blueBlack=new T.Color('#111947');
   s.world.background=blueBlack;
-  const apron=group(s.world),rear=new T.WebGLRenderTarget(1,1);
+  const apron=group(s.world),drapes=group(apron),rear=new T.WebGLRenderTarget(1,1);
+  const plate=new T.WebGLRenderTarget(1,1,{samples:4});
+  const landing=landingView(.48);
+  const bounceLight=new T.PointLight('#ff2910',.884,2.76);
+  s.world.add(bounceLight);
+  let field:SetInstance|undefined;
   let drums:ReturnType<typeof makeDrums>|undefined;
-  const carry=new T.Vector3(),squash=new T.Vector3();
+  const carry=new T.Vector3(),squash=new T.Vector3(),straight=new T.Quaternion();
   const blue=paint('#153fea',.49), night=paint('#081347',.68), sky=paint('#49bcfc',.48),
     jade=paint('#30dccc',.47), satin=paint('#ed2118',.51), crimson=paint('#ba0610',.5),
     ochre=paint('#e9901d',.36), butter=paint('#ffdd66',.42), white=paint('#fff6df',.47),
@@ -168,7 +175,7 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
   const brocade=paint('#942123',.5,.26),silk=paint('#ff8139',.38,.38);
   // Pleated valances slide on brass tracks. The fronts gather at their ties.
   for(const d of [-1,1]){
-    const leaf=group(apron),rig=group(leaf);
+    const leaf=group(drapes),rig=group(leaf);
     for(let j=0;j<13;j++){
       const x=j*.639;
       const m=j%2?satin:crimson;
@@ -204,7 +211,7 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
       leaf.rotation.z=d*.041*u;
     });
   }
-  const arch=group(apron);
+  const arch=group(drapes);
   for(let i=-4;i<=4;i++){
     const x=i*1.76,h=.3*Math.abs(i);
     const flap=group(arch,x,4.39-h*.37,2.63);
@@ -220,15 +227,7 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
   box(arch,ochre,[0,-3.55,2.94],[19,.082,.12],.034);
   for(let j=-21;j<=21;j++)dome(arch,lamp,[j*.36,-3.77,2.982],.062,12);
   weld(arch);
-  // The wax seal is the very same red full stop that leads into the next shot.
-  const mail=group(apron);
-  box(mail,butter,[0,0,0],[2.88,1.56,.19],.052);
-  cut(mail,white,[[-1.4,-.72],[-1.4,.72],[0,-.15]],.115);
-  cut(mail,white,[[1.4,-.72],[1.4,.72],[0,-.15]],.115);
-  cut(mail,white,[[-1.41,-.74],[0,.15],[1.41,-.74]],.2);
-  const flap=group(mail,0,.73,.29);
-  cut(flap,ochre,[[-1.43,0],[1.43,0],[0,-1]],-.04);
-  cut(flap,white,[[-1.43,0],[1.43,0],[0,-.92]],.05);
+  const {mail,flap}=envelope(apron);
   const ball=dome(apron,s.dotPaint,[0,0,3.8],.48,64);
   // Pull the actual theatre curtains across the drum kit. The rear pass
   // omits the ball: its projected pose now belongs to the foreground seal.
@@ -260,18 +259,51 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
   }
   return {
     draw(f:FrameState){
-      const t=f.beat-56, open=smooth(0,1.82,t),close=smooth(8.25,10.81,t),shot=smooth(10.25,12,t);
+      const t=f.beat-56, open=smooth(0,1.82,t),close=smooth(8.25,10.81,t),lift=smooth(11.04,11.98,t);
       s.world.background=blueBlack;
-      base.visible=t>=0;
+      base.visible=t>=0&&t<11.04;
+      // Raise the closed red drapes like a stage flat. The next set is
+      // already moving behind them, with the letter still in front.
+      drapes.position.set(0,11.8*lift,-.95*smooth(11.02,11.41,t));
+      drapes.rotation.z=-.127*lift;
+      drapes.scale.x=1+.27*lift;
+      const sun=smooth(11.38,11.97,t);
+      s.key.position.set(-4,6,10).lerp(landing.key,sun);
+      bounceLight.visible=sun>0;
+      bounceLight.intensity=.884*sun;
+      if(t>=11.04){
+        field??=createBreakout(renderer);
+        plate.setSize(f.width,f.height);
+        const saved=renderer.getRenderTarget();
+        try{
+          renderer.setRenderTarget(plate);
+          field.draw(f);
+        }finally{renderer.setRenderTarget(saved)}
+        s.world.background=plate.texture;
+      }
       const extent=t<0?playBehind(f):1;
       arch.scale.y=1+.34*(1-smooth(-.91,-.2,t));
       mail.scale.setScalar(smooth(-.52,-.04,t));
       poses.forEach(p=>p(f.beat));
       const y=-4.82*(open-close);
       mail.position.set(0,y-.1,3.15);
-      mail.rotation.z=.045*Math.sin(t*1.6);
+      mail.rotation.set(0,0,.045*Math.sin(t*1.6));
       flap.rotation.x=-2.7*(smooth(8.01,9.74,t)-smooth(10,11.03,t));
-      ball.position.set(.09*Math.sin(t*2)*(1-close),y-.15+arc((t-8.4)/2.68)*.75+.15*shot,3.98+shot*8.965);
+      // The seal clears the folding flap, lands with a short squash,
+      // then makes a shallow arc into the first bounce of the game.
+      const fold=smooth(10,11.03,t);
+      const rise=Math.sin(Math.PI*fold);
+      ball.position.set(.09*Math.sin(t*2)*(1-close),y-.15+arc((t-8.4)/2.68)*.75,
+        3.98+.064*fold+.81*rise);
+      if(t>=11.03){
+        const u=ramp(11.03,12,t),fly=smooth(0,1,u),v=.97*u*u*(u-1);
+        // The endpoint and tangent are the opening ball's camera-space
+        // coordinates, measured in theatre seal radii.
+        ball.position.set(0,-.15,4.044).lerp(landing.end,fly).addScaledVector(landing.velocity,v);
+        ball.position.z+=(13.84+(12-t)*.82/12)*fly;
+        bounceLight.position.copy(ball.position).add(new T.Vector3(0,.12,.167));
+        deliver(mail,f.beat,ball.position,straight,1);
+      }
       // The seal passes under the stage, peeks over the starboard wave,
       // then slips back inside the envelope before the curtain closes.
       const below=smooth(2.2,3.04,t)-smooth(7.92,8.24,t);
@@ -282,9 +314,10 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
         ball.position.set(lerp(ball.position.x,5.62-.48*lean,below),
           lerp(ball.position.y,crest,below),lerp(ball.position.z,.51,below));
       }
-      ball.scale.setScalar(1+.62*shot);
+      const stamp=.127*arc((t-10.89)/.33);
+      ball.scale.set(1+stamp,1-.84*stamp,1);
       const eye=lerp(14.66,13.84,ramp(0,12,t));
-      s.aim([.55*Math.sin(Math.max(0,t)*.49)*(1-close),.28*(1-close),eye],[0,0,0],38,0,.3,shot*.09);
+      s.aim([.55*Math.sin(Math.max(0,t)*.49)*(1-close),.28*(1-close),eye],[0,0,0],38+8.9*lift,0,.3*(1-lift),0);
       if(t<0){
         const cam=s.camera,seal=smooth(-.37,0,t);
         cam.updateMatrixWorld();
@@ -299,6 +332,6 @@ export function createTheatre(renderer:T.WebGLRenderer):SetInstance {
       }
       s.draw(renderer,f);
     },
-    dispose(){rear.dispose();s.dispose()}
+    dispose(){field?.dispose();plate.dispose();rear.dispose();s.dispose()}
   };
 }

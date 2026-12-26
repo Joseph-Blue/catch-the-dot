@@ -32,11 +32,12 @@ function prepare(cue:Layout){
 }
 type Cue=ReturnType<typeof prepare>;
 // The water and moon reveals belong to the pauses between sentences.
-// Mid-phrase, the instant 在 is sung the beacons take over its three rows.
+// In flight, 在 locks on the lower rail before the beacons take over the
+// probabilities. Its lyric and ID still land on the original sung onset.
 const atSea=spoken[65][0],inFlight=spoken[76],byMoon=spoken[78][0];
 export const beaconCues:readonly Cue[]=[
   prepare({start:213.47,leave:215.51,arrive:atSea.start,sing:atSea.start,out:216.03,line:65,word:0,words:['谢谢','没关系','抱歉']}),
-  prepare({start:inFlight[2].start,leave:240.94,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,words:['想','等','陪'],initial:[51,31,18]}),
+  prepare({start:239.945,leave:241.045,arrive:inFlight[3].start,sing:inFlight[3].start,out:241.48,line:76,word:3,words:['想','等','陪']}),
   prepare({start:250.84,leave:252.78,arrive:253.2,sing:byMoon.start,out:253.26,line:78,word:0,words:['抱歉','我','再见']})
 ];
 // Camera slots never reorder. On the water one cut severs both high
@@ -106,7 +107,7 @@ export function choices(){
     const shares=distribution(cue.paths.map((word,i)=>[word,w[i]]),cue.rule,phase);
     const d=camera.position.distanceTo(ball);
     const lock=space?ease(cue.leave-.20,cue.leave,t):ease(0,.21,t-rejectTime(cue,2));
-    const rejected=ease(cue.leave-(water?.03:.055),cue.leave+(water?.20:.08),t);
+    const rejected=ease(cue.leave-(space?0:water?.03:.055),cue.leave+(water?.20:.08),t);
     const camRight=V(1,0,0).applyQuaternion(camera.quaternion);
     const camUp=V(0,1,0).applyQuaternion(camera.quaternion);
     const dim=ease(cue.out-(space?.39:.19),cue.out,t);
@@ -127,7 +128,7 @@ export function choices(){
       const surge=space?0:light.lock*(1-light.lock);
       body.scale.setScalar(Math.max(.0001,scale*life*(1+lead+.12*light.lock+.19*surge-.12*extinguish)));
       if(space){
-        const angle=[2.85,.23,-.44][i]+.092*(t-240.3);
+        const angle=[2.85,.23,-.44][i]+.03864+.021*(t-240.72);
         body.position.copy(ball).addScaledVector(camRight,Math.cos(angle)*d*.422).addScaledVector(camUp,d*Math.sin(angle)*.391);
         body.quaternion.copy(camera.quaternion);body.rotateX(.93);body.rotateY(t*1.1+i);
       }else{
@@ -150,9 +151,8 @@ export function choices(){
     const space=key.line===76,water=key.line===65;
     // Match the first glyph of the six-syllable lyric, including its caesura.
     const dx=water?960-(5*77*1.18+77*.48)/2:space?1159:212,dy=water?242:space?900:482;
-    // The short flight of 等 has just fifteen frames to cross the sky.
-    // Ramp in and out, keeping its middle travel below one glyph per frame.
-    const u=progress(key.leave,key.arrive,t),ramp=.15;
+    // Give the selected glyph most of its travel at constant speed.
+    const u=progress(key.leave,key.arrive,t),ramp=.09;
     const travel=(x:number)=>x*x/(2*ramp*(1-ramp));
     const q=!space?ease(0,1,u):u<ramp?travel(u):u>1-ramp?1-travel(1-u):(u-ramp*.5)/(1-ramp);
     const path=(a:number)=>{
@@ -195,7 +195,7 @@ export function choices(){
     // returning golden trail never runs through the farewell.
     const moon=key.line===78;
     const lift=moon?ease(key.start+.12,rejectTime(key,0),t):0;
-    const strike=ease(key.leave-.10,key.leave+.045,t);
+    const strike=ease(key.leave-(space?0:.10),key.leave+.045,t);
     const release=key.leave+(space?.032:.048);
     c.save();
     c.textBaseline='middle';c.textAlign=water?'left':'center';
@@ -209,7 +209,7 @@ export function choices(){
       const head=key.paths[i],word=filtered?key.words[i]:head,id=key.ids[i];
       const cross=space?strike:filtered?ease(0,.165,t-rejectTime(key,i)):0;
       const x=(pt.x+1)*960,y=(1-pt.y)*540;
-      const tx=water?x+106:space?x+(i===0?-126:126):x;
+      const tx=water?x+106:space?x+(i===0?-126:i===2?152:126):x;
       // Clear the top edge while the overhead camera settles onto the boat.
       const ty=water?y-30+36*(1-ease(140,220,y)):space?y-29:y-235-(i===2?58:34)*lift;
       const selected=i===1,zoom=1+.08*lock;
@@ -221,13 +221,18 @@ export function choices(){
       c.globalAlpha=visibility*(selected ? 1-ease(key.leave,release,t) : 1-.32*strike);
       c.save();c.shadowColor='transparent';
       const halo=c.createRadialGradient(water?45:0,0,10,water?45:0,0,space?148:120);
-      halo.addColorStop(0,space?'#080926e8':'#0809266f');halo.addColorStop(1,'#0b0f3000');
+      halo.addColorStop(0,space?'#080926f4':'#0809266f');halo.addColorStop(1,'#0b0f3000');
       c.fillStyle=halo;c.fillRect(-180,-180,360,360);c.restore();
-      const tone=filtered?(space?'#acabb2':'#c9c5d5'):lock>.36?gold:blue;
+      const tone=filtered?(space?'#d4d5df':'#c9c5d5'):lock>.36?gold:blue;
       if(lift<1&&word===head){
         c.save();c.globalAlpha*=1-lift;
         c.fillStyle=tone;
-        c.font=font(26,'mono');c.fillText('['+id+']',0,-67-9*lift);
+        c.font=font(26,'mono');
+        if(space){
+          c.lineWidth=3;c.strokeStyle='#100e24da';
+          c.strokeText('['+id+']',0,-67);
+        }
+        c.fillText('['+id+']',0,-67-9*lift);
         c.restore();
       }
       c.font=font(63,'Page');
@@ -248,9 +253,9 @@ export function choices(){
       if(t<key.leave){
         c.fillStyle=tone;
         if(reason){
-          c.font=font(space?26:36,'Page');
+          c.font=font(space?29:36,'Page');
           c.lineWidth=3.5;c.lineJoin='round';c.strokeStyle='#100e24e6';
-          const wide=moon?252:water?172:154;
+          const wide=moon?252:water?172:162;
           c.strokeText(reason,0,54,wide);
           c.fillText(reason,0,54,wide);
         }else{

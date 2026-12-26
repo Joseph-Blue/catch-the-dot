@@ -1,12 +1,12 @@
 import * as T from 'three';
-import {Studio,group,mesh,box,ring,dome,cylinder,tube,turn,weld,paint,print,texture,paper,flat} from '../vinyl/studio';
+import {Studio,group,mesh,box,ring,dome,cylinder,tube,weld,paint,print,texture,paper,flat} from '../vinyl/studio';
+import {monitor} from './monitor';
 import {TAU,hash} from '../../time';
 const {sin,cos,PI}=Math;
 
 /** Objects surrounding the keyboard share its XY work surface. */
 export function desk(s:Studio,parent:T.Group){
  const paintLine=paint('#98d2e1',.59);
- const cableMat=paint('#1b2235',.27);
  const wood=paint('#efb466',.44),mint=paint('#45cfbd',.34),pink=paint('#f88582',.56);
  const page=paint('#fff8df',.46),tangerine=paint('#ff931f',.31);
  const props=group(parent,0,0,-1.055);
@@ -26,20 +26,9 @@ export function desk(s:Studio,parent:T.Group){
  mat.map!.wrapS=mat.map!.wrapT=T.RepeatWrapping;
  mat.map!.repeat.set(3,3);
  box(props,mat,[0,0,-.33],[102,102,.65],0);
- const base=group(props,-2.33,10.973,.15);
- box(base,s.steel,[0,0,0],[8.19,3.86,.34],.14,3);
- box(base,s.chrome,[0,.43,1.73],[2.86,.61,3.39],.23,3);
- box(base,cableMat,[0,.11,6.68],[22.67,1.11,10.73],.34,3);
- box(base,s.ebony,[0,-.37,6.68],[22.39,.365,10.52],.142,3);
- box(base,flat('#303da1'),[0,-.545,6.91],[21.94,.099,9.48],.046,2);
- for(let j=0;j<9;j++){
-  const y=3+j*.864;
-  box(base,j%2?mint:s.ivory,[-7.43,-.645,y],[1.46,.09,.182],.044);
-  box(base,mint,[-2.53,-.645,y],[2.85+3.094*hash(j),.09,.182],.042);
- }
  // Threaded USB lead and ferrule visible just above the CODEX AGENT indicator.
  const cable=paint('#263386',.27);
- tube(props,cable,[[-2.09,3.49,.55],[-2.09,4.09,.54],[-2.56,4.74,.35],[-3.67,4.97,.17],[-4.87,5.05,.16],[-5.32,5.65,.16],[-4.87,6.39,.16],[-3.42,7,.16],[-3.04,8.79,.16],[-4.07,11,.16]],.137,100,14);
+ tube(props,cable,[[-2.09,3.49,.55],[-2.09,4.09,.54],[-2.56,4.74,.35],[-3.67,4.97,.17],[-4.87,5.05,.16],[-5.32,5.65,.16],[-4.87,6.39,.16],[-3.42,7,.16],[-3.04,8.21,.203],[-3.04,8.92,.203]],.137,100,14);
  for(let i=0;i<5;i++)cylinder(props,i===0?s.chrome:s.ebony,[-2.09,3.76+i*.083,.54],.212-i*.009,.071,24);
  function pencil(x:number,y:number,a:number,m:T.Material){
   const p=group(props,x,y,.214);p.rotation.z=a;
@@ -83,6 +72,7 @@ export function desk(s:Studio,parent:T.Group){
  box(props,s.ivory,[7.78,-5.311,.246],[2.23,.954,.451],.085).rotation.z=-.44;
  box(props,mint,[7.86,-5.347,.25],[1.31,.99,.491],.065).rotation.z=-.44;
  weld(props);
+ return monitor(s,props);
 }
 
 /** Readout set into a board, with wires exiting through two recessed sockets. */

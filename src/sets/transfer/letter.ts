@@ -1,8 +1,7 @@
 import type {FrameState} from '../../types';
-import {arc,clamp,idxAt,lyrics,out,lerp,frac,pop,ramp,smooth} from '../../time';
-import {at,bone,box,blue,Ctx,dot,ink,orb,plain,red,spark,white,yellow} from '../../art/draw';
+import {arc,clamp,idxAt,lyrics,out,frac,pop,ramp,smooth} from '../../time';
+import {at,bone,box,blue,Ctx,dot,ink,plain,red,spark,white,yellow} from '../../art/draw';
 import {letters} from '../../art/letter';
-import {emotion} from '../emotion';
 export function switchToDesk(c:Ctx,f:FrameState){
  const progress=smooth(231.19,232,f.beat);
  if(!progress)return;
@@ -51,7 +50,7 @@ function floatingLine(c:Ctx,f:FrameState,shot:number){
 }
 export function deskLyrics(c:Ctx,f:FrameState){
  const {t,beat:b}=f;
- if(f.captions===false)return exitWipe(c,f);
+ if(f.captions===false)return;
  const close=detailShot(b-232);
  if(close){floatingLine(c,f,close);return}
  if(t<lyrics[28].s-.09)return;
@@ -59,7 +58,9 @@ export function deskLyrics(c:Ctx,f:FrameState){
  const m=[5,5,4,4][i-28],flip=i%2?-1:1;
  const show=pop((t-l.words[m][0]+.1)/.27);
  const inkA=i%2?blue:red;
- at(c,960,832,-.031*flip,.58);
+ const breathe=smooth(112.61,113.25,t);
+ c.save();c.globalAlpha=1-smooth(114.78,114.96,t);
+ at(c,960,832+33*breathe,-.031*flip,.58-.07*breathe);
  const rows=[l.words.slice(0,m),l.words.slice(m)];
  rows.forEach((row,r)=>{
   const when=row[0][0];
@@ -79,31 +80,5 @@ export function deskLyrics(c:Ctx,f:FrameState){
   letters(c,{text,x:0,y:r?0:7,front:r?yellow:ink,flat:!r,back:inkA,size,age:t-when+.11,pace:.022,bounce:row.map(([s])=>arc((t-s+.023)/.216))});c.restore()
  });
  c.restore();
- exitWipe(c,f);
-}
-function exitWipe(c:Ctx,{beat:b,t}:FrameState){
- const exit=smooth(278.25,280,b);
- if(exit>0){
-  // Arc clear of both lines until the last sung syllable has landed.
-  const swoop=smooth(279.24,279.99,b);
-  const r=21+77*exit+1230*swoop**1.8;
-  const x=lerp(1850,1490,exit)-530*swoop,y=lerp(69,166,exit)+374*swoop;
-  orb(c,x,y,r);
-  if(r>=900)return;
-  // Keep the paper jump's neutral gaze, then check the landing before diving.
-  const p=emotion(t,b);
-  const look=smooth(278.45,278.86,b)*(1-smooth(279.18,279.6,b));
-  at(c,x,y,0,r);
-  c.globalAlpha*=1-smooth(400,900,r);
-  for(const side of [-1,1]){
-   at(c,side*.315+.18*(p.x-.8*look),-.085-.18*(p.y-.58*look),0,1,1.09*p.open);
-   const iris=c.createLinearGradient(0,-.207,0,.207);
-   iris.addColorStop(0,'#100f19');iris.addColorStop(1,'#2f2635');
-   dot(c,0,0,.207,iris);
-   dot(c,-.065,-.077,.062*p.glint,white);
-   dot(c,.088,.079,.026*p.glint,white);
-   c.restore()
-  }
-  c.restore()
- }
+ c.restore();
 }

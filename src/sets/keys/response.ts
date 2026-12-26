@@ -1,3 +1,4 @@
+import {sendFlight} from './message';
 import {keyContacts} from '../../acting/keys';
 import {consoleEdges} from './props';
 import {jumperRadius,signals} from './signal';
@@ -6,13 +7,14 @@ import type {FrameState} from '../../types';
 import {TAU,lerp,hash,clamp,ramp,frac,smooth,pop,arc,cue,out} from '../../time';
 import {group,mesh,paint,box,weld,Studio,XYZ,flat,ink,texture,dome,cylinder,ring,lerp3} from '../vinyl/studio';
 import {TypeCase} from './type';
-import {plain,spark} from '../../art/draw';
+import {mark} from './brand';
+import {plain} from '../../art/draw';
 const {cos,sin,PI}=Math;
 
 function badge(parent:T.Group,bg:string,fg:string,w:number){
  const map=texture(768,c=>{
    c.fillStyle=bg;c.fillRect(0,0,1000,1000);c.scale(1,6);
-   spark(c,95,83,67,fg,0,8,.38);
+   mark(c,1000/6,bg===ink?'white':'black');
    plain(c,'CODEX AGENT',571,82,116,fg,'mono');
  },128);
  const plate=group(parent);
@@ -42,6 +44,21 @@ function chat(w:number,l:number){
  shape.lineTo(-w+r,h);shape.absarc(-w+r,h-r,r,PI/2,PI,false);
  shape.lineTo(-w,-h+r);shape.absarc(-w+r,-h+r,r,PI,1.5*PI,false);
  return die(shape,.35,.094)
+}
+// Both shots follow the same world-space jump. The reply board turns
+// away underneath Dot while the red lamp rises to meet the landing.
+const replyRadius=.528;
+function toLights(ball:T.Mesh,b:number,radius:number){
+ if(b<=8.09||b>=8.943)return;
+ const u=ramp(8.09,8.943,b),blend=smooth(8.09,8.43,b);
+ const fall=smooth(8.5,8.943,b);
+ const target=new T.Vector3(
+  -2.18+(.52+3.5*u)*(1-u),
+  -.96+1.49*u+7.05*u*(1-u),
+  .66+1.62*(1-fall)
+ );
+ ball.position.lerp(ball.parent!.worldToLocal(target),blend);
+ ball.scale.setScalar(lerp(1,lerp(.675,jumperRadius,fall)/radius,blend));
 }
 function response(s:Studio,type:TypeCase){
  const stage=group(s.world),set=group(stage);
@@ -82,7 +99,7 @@ function response(s:Studio,type:TypeCase){
  });
  const logo=badge(response[0].root,ink,'#8ef9f8',3.25);
  logo.position.set(-1.95,1.42,.15);
- const ball=dome(set,s.dotPaint,[0,0,0],.528,64);
+ const ball=dome(set,s.dotPaint,[0,0,0],replyRadius,64);
  const cursor=box(response[0].root,cyan,[0,0,0],[.208,1.46,.19],.033);
  function draw(f:FrameState){
   const {beat:b,t,kick}=f;
@@ -126,15 +143,18 @@ function response(s:Studio,type:TypeCase){
   cursor.visible=b<5.34;
   cursor.position.set(1.69*(count-.957),-.05,.23);
   cursor.scale.y=.7+.3*arc(path);
-  const hop=ramp(5.64,6.72,b),a=ramp(3.8,4.27,b),shift=ramp(7.64,8.65,b);
-  ball.position.set(lerp(-1.53,3.26,smooth(0,1,a))-6.65*smooth(0,1,hop)+shift*3.58,lerp(1.2,2,a)-hop*3.55-arc(hop)*2.7+arc((b-4)/1.44)*.48+shift*1.46,.72+(1-a)*3.3+1.56*arc(hop)+exit*2.83);
-  ball.scale.setScalar(1+4.52*(1-pop(a))+1.3*exit);
+  const hop=ramp(5.64,6.72,b),shift=ramp(7.64,8.65,b);
+  ball.position.set(3.26-6.65*smooth(0,1,hop)+shift*3.58,2-hop*3.55-arc(hop)*2.7+arc((b-4)/1.44)*.48+shift*1.46,.72+1.56*arc(hop));
+  ball.scale.setScalar(1);
+  toLights(ball,b,replyRadius);
   const z=lerp(7.33,9.65,step)+1.14*smooth(3.89,4.22,b)*(1-smooth(4.7,5.84,b))+.66*open-.24*kick;
+  const settle=smooth(3.8,4.27,b);
   s.aim(lerp3([lerp(-2.7,1.31,open)-step*.61,1.13-step*1.63,z],[0,.41,8.65],reveal),
     lerp3([-.92+step*.975,1.19-step*1.16,.105],[0,.41,0],reveal),lerp(40.5+step*1.8,40,reveal),
-    (.24*(1-open)+.08*sin(2.3*b))*(1-reveal),.92,.36*(1-open)+.11*kick+.084*arc(reveal));
+    (.24*(1-open)+.08*sin(2.3*b))*(1-reveal),.92*settle,(.047+.313*settle)*(1-open)+.11*kick+.084*arc(reveal));
+  sendFlight(s,ball,b);
  }
- return {stage,draw}
+ return {stage,draw,ball}
 }
 
 // The camera settles before the first dot. The three hits stay locked off.
@@ -167,7 +187,7 @@ function typing(s:Studio){
  const ball=dome(stage,s.dotPaint,[0,0,0],jumperRadius,64);
  const eye=new T.Vector3(0,0,8.65);
  function draw({beat:b,t}:FrameState){
-  const enter=ramp(8.62,9,b),leave=ramp(11,11.76,b);
+  const leave=ramp(11,11.76,b);
   const reveal=smooth(8.12,8.9,b);
   housing.visible=reveal>0;
   housing.scale.set(.51+.49*reveal,.71+.29*reveal,.51+.49*reveal);
@@ -179,14 +199,15 @@ function typing(s:Studio){
   ball.visible=b>=8.62;
   const beat=b-Math.round(b),hit=Math.exp(-beat*beat*87);
   const travel=frac(b),hop=4*travel*(1-travel);
-  const x=b<9?-2.18*enter:b>11?lerp(2.18,-.39,leave):2.18*(b-10);
-  const y=b<9?1.26*arc(enter)+.37:b>11?.37+1.45*arc(leave):.37+1.49*hop;
-  ball.position.set(x,y-.194*hit,.66+4.34*(1-enter)**2+2.27*leave**3);
-  ball.scale.setScalar(1+1.72*(1-enter)**2+.73*leave**3);
+  const x=b<9?-2.18:b>11?lerp(2.18,-.39,leave):2.18*(b-10);
+  const y=b<9?.37:b>11?.37+1.45*arc(leave):.37+1.49*hop;
+  ball.position.set(x,y-.194*hit,.66+2.27*leave**3);
+  ball.scale.setScalar(1+.73*leave**3);
+  toLights(ball,b,jumperRadius);
   // Carry the last bounce towards the lens along the sightline, then
   // let it fall through the cut while the housing stays locked off.
   const down=smooth(.6,1,leave),approach=.82*down+.58*arc(down);
-  ball.scale.y*=1-.155*hit+.074*hop*(1-down);
+  ball.scale.y*=1-.155*hit+.074*hop*(1-down)*smooth(8.62,8.81,b);
   ball.position.lerp(eye,approach/(eye.z-ball.position.z));
   ball.position.y-=.23*down;
   play(b,t,ball);

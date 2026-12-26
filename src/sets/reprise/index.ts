@@ -6,6 +6,7 @@ import {clamp,smooth,lerp,arc,ramp,hash,out} from '../../time';
 import type {FrameState} from '../../types';
 import {makeRocket} from './rocket';
 import {kickCamera,speedLines} from './ignition';
+import {shakeEcho} from './echo';
 import {accelerator,platform,sign} from './props';
 import {sky,gasGiant} from './space';
 
@@ -116,8 +117,9 @@ export function createReprise(renderer:T.WebGLRenderer){
       const p=ramp(382.63,387.5,b);
       const fling=smooth(386.52,387.55,b);
       const accent=1-smooth(.01,.44,Math.abs(b-384));
-      s.aim([-5.21+turn*8.64,-2.17+turn*3.62,7.2+anticipate*6.1-.27*accent],
-         [-4.22+4.22*anticipate,-.26-.48*turn,.67],42-.36*kick,
+      const kickLens=1-smooth(383.46,383.84,b);
+      s.aim([-5.21+turn*8.64,-2.17+turn*3.62,7.2+anticipate*6.1],
+         [-4.22+4.22*anticipate,-.26-.48*turn,.67],42-.36*kick*kickLens,
          -.088+.146*turn,1.06-.52*smooth(382.54,383.07,b),.07*accent+.14*fling,[0,0,1.08+2.4*fling]);
       body.visible=p>0;
       if(body.visible){
@@ -141,21 +143,22 @@ export function createReprise(renderer:T.WebGLRenderer){
       // A single elliptic pass in front of the ringed planet. The hull
       // banks into the turn, rolls upright, then pitches to face the lens.
       const q=clamp((b-387.5)/8.5),a=2*PI*q-.31;
-      const follow=smooth(389.6,396,b);
       const bank=smooth(394,396.7,b),center=smooth(394.65,396.84,b);
       const shoot=smooth(396.86,399.26,b),last=ramp(396,400,b);
       const lift=smooth(390.7,393.11,b)*(1-smooth(394.76,396.4,b));
       const x=-6.64*cos(a),y=3.84*sin(a)-.79+2.21*lift;
       body.position.set(x*(1-center),y*(1-center),9.4+.81*sin(a)*(1-center)+1.12*last);
-      body.rotation.set(lerp(.47+.13*sin(a),1.57-.021*shoot,bank),2.86+4*q+.86*last,
+      body.rotation.set(lerp(.47+.13*sin(a),Math.PI/2-.01385*shoot,bank),2.86+4*q+.86*last,
         -a-.62*(1-smooth(387.5,389,b))-.31*bank);
-      body.scale.setScalar(.74+.13*smooth(387.5,390,b)-.34*shoot);
-      ball.position.y+=12.2*shoot;
+      // Lock lens and dolly. Only the pilot leaves the socket and flies
+      // towards us. The planet stays at the same distance through the roll.
+      body.scale.setScalar(.74);
+      ball.position.y+=14.48*shoot*(1+.34*(1-shoot));
       const eyeX=(x*.88-1.26)*(1-center),eyeY=(y*.72+1.25)*(1-center)+.21*center;
       const aimX=.46*x*(1-center),aimY=(.45*y-.69)*(1-center)-.65*lift;
       const roll=(-.11+.19*sin(a-.6))*(1-center)-.22*center*(1-last);
-      s.aim([eyeX,eyeY,25.83-5.37*follow],[aimX,aimY,9.4],
-        43-3*follow-3.7*arc(last),roll,1.11*(1-smooth(398.6,399.5,b)),.13+.27*arc(shoot),
+      s.aim([eyeX,eyeY,25.83],[aimX,aimY,9.4],
+        43,roll,1.11*(1-smooth(398.6,399.5,b)),.13+.27*arc(shoot),
         [body.position.x,body.position.y,10.5+1.8*center+shoot*6]);
     }
     // Follow the lacquer surface, racking back to the engine while
@@ -168,6 +171,7 @@ export function createReprise(renderer:T.WebGLRenderer){
       s.uniforms.focal.value=lerp(s.uniforms.focal.value,depth,.92*gaze);
     }
     kickCamera(s,t);
+    shakeEcho(s.camera,b);
     letters(b);
     planet(b);
     clouds(b);

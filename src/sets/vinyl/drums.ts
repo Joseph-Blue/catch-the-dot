@@ -1,6 +1,8 @@
 import * as T from 'three';
 import type {FrameState} from '../../types';
 import {hornIn} from './relay';
+import {drumLight} from './drumLight';
+import {drumFill,fillClock,fillView} from './fill';
 import {opera} from './opera';
 import {glints} from './accents';
 import {
@@ -211,6 +213,7 @@ export function makeDrums(s:Studio){
     wave.castShadow=false;
     return {drum,arm,wave,mat};
   });
+  const drumsFx=drumLight(base,percussion);
   const brass=cymbal(s);
   carousel.add(brass);
   brass.position.y=.994;
@@ -224,10 +227,11 @@ export function makeDrums(s:Studio){
   function draw(f:FrameState,shot:string,u:number){
     const end=shot==='paper';
     const b=f.beat,solo=b>=191&&b<204;
+    drumsFx(b);
     // Brake the carousel as the paper drum moves into position.
     // Match both position and speed as the receiver stops at beat 231.
-    const brake=end?range(b,230,231):0;
-    const clock=end?min(b,231)+brake*brake*(1-brake):b;
+    const fill=b>225.82&&b<231.1?drumFill(b):null;
+    const clock=end||fill?fillClock(b):b;
     const rolled=clock>641&&clock<644?641+(clock-641)*2:clock;
     const p=frac(rolled),a=step*p;
     const hit=exp(-8*p), vibrato=sin(p*18)*exp(-6*p);
@@ -248,15 +252,21 @@ export function makeDrums(s:Studio){
       const strike=mix(active?hit:exp(-tick*17),(Math.round(rolled)+i)%2?0:load,amount);
       drum.position.y=-strike*.157+(active?rebound:0);
       drum.rotation.x=.078*strike;
+      if(fill&&fill.weight>0){
+        const pulse=fill.hits[(i+2)%count];
+        const skin=pulse?.skin??.018*fill.kick;
+        drum.position.y=mix(drum.position.y,skin,fill.weight);
+        drum.rotation.x*=1-fill.weight;
+      }
       (drum.children[1] as T.Mesh).material=clear?bare:heads;
       const turn=frac((rolled-i)/count)*count;
       const safe=clear?0:smooth(range(min(turn,count-turn),.49,1.19));
-      arm.rotation.x=mix(-.972,.062-.942*sin(PI*frac(rolled*.5+i*.5)),safe);
-      wave.visible=active&&!clear&&p<.54;
+      arm.rotation.x=mix(-.972-.751*(fill?.side??0),.062-.942*sin(PI*frac(rolled*.5+i*.5)),safe);
+      wave.visible=active&&!clear&&p<.54&&(!fill||fill.weight<.999);
       if(wave.visible){
         wave.scale.setScalar(.216+.949*ease(range(p,0,.535)));
         wave.position.y=drum.position.y+.14;
-        mat.opacity=.84*(1-smooth(range(p,.1,.54)));
+        mat.opacity=.84*(1-smooth(range(p,.1,.54)))*(1-(fill?.weight??0));
       }
       flarePosition.set(.69,.109,.898);
       drum.localToWorld(flarePosition);
@@ -308,12 +318,22 @@ export function makeDrums(s:Studio){
       const target=mix(.317,radius,track);
       const gap=mix(.157,.003,track)+1.68*(track-crane);
       const h=mix(13.718,5.6,track)+.522*crane-4.901*punch;
-      const exit=brake*brake*(1.45-.45*brake);
+      const eye:XYZ=[.012*(1-track),h,target-gap],at:XYZ=[0,mix(.212,.6,track)*(1-crane),target];
+      const exit=fill?.exit??(b>=231?1:0);
+      if(fill){
+        // Keep the actual lower pole on the moving membrane during squash.
+        const {weight,stretch,drift,bounce}=fill;
+        const width=1/Math.sqrt(stretch);
+        dot.scale.lerp(new T.Vector3(width,stretch,width),weight);
+        dot.position.y=mix(y,.01+.427*stretch+bounce+fill.lift,weight);
+        dot.position.x+=weight*drift;
+      }
       dot.position.x+=exit*4.45;
       dot.position.y+=exit*.74;
       dot.visible=exit<.995;
-      s.aim([.012*(1-track),h,target-gap],[0,mix(.212,.6,track)*(1-crane),target],
-        50-9*track+1.432*start,.188*(1-track),.692+.428*track,.34*punch+.124*start);
+      const roll=fill?fillView(b,fill.side,fill.kick,eye,at):0;
+      const lens=mix(50-9*track+1.432*start,39-1.25*(fill?.kick??0),fill?.side??0);
+      s.aim(eye,at,lens,.188*(1-track)+roll,.692+.428*track,.34*punch+.124*start+.15*(fill?.kick??0));
     }else if(shot==='crane'&&f.section==='overture'){
       // Rise above the moving drum. Its centre becomes the seal on the envelope.
       const rise=smooth(u),rot=.702*(1-rise);

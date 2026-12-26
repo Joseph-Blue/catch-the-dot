@@ -5,6 +5,7 @@ import {V, free, makeUniforms, target, rng, params, ease, progress as r, A, Atmo
 import {tables} from '../afterglow/tables';
 import {sea} from '../afterglow/sea';
 import {vessel} from '../afterglow/vessel';
+import {sunsetLight,descent} from '../afterglow/shore';
 import {lights} from '../afterglow/lights';
 import {grade} from '../afterglow/grade';
 import {manifestInk} from './manifest';
@@ -215,8 +216,24 @@ function sparks(u:Atmosphere) {
   const m=new T.Points(g,mat);m.frustumCulled=false;m.renderOrder=41;return m;
 }
 
+// Start outside the shot at full size. In flight the ball follows gravity
+// in world space, independent of the hull's roll and its first splash.
+export function approachSeat(ruby:T.Object3D,center:T.Vector3,seat:T.Vector3,b:number){
+  const fall=Math.min(1,(b-484)/8),air=1-fall;
+  const bounce=sin(PI*r(492,493.43,b))*.373+sin(PI*r(493.43,494.23,b))*.115;
+  ruby.visible=b>=482;
+  ruby.position.set(center.x,.81,center.z).lerp(seat,ease(489,492,b));
+  ruby.position.x+=3.64*air**1.43;
+  ruby.position.y+=7.82*air*(1+.27*fall)+bounce;
+  ruby.position.z-=.52*air;
+  ruby.scale.setScalar(.397);
+}
+
 export function createFold(renderer:T.WebGLRenderer):SetInstance {
   const u=makeUniforms();
+  const {sun,height:elevation,radius}=sunsetLight;
+  u.sun.value.set(sin(sun),elevation,-cos(sun)).normalize();
+  u.sunSize.value=radius;
   const world=new T.Scene();
   const cam=new T.PerspectiveCamera(39,16/9,.04,1250),mirror=cam.clone();
   const reflectM=new T.Matrix4().makeScale(1,-1,1);
@@ -268,10 +285,7 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     boat.visible=b>=480;
     sheet.visible=b<480;
     spray.visible=b>=488&&b<494.3;
-    water.visible=b>=476;
-    // A pinpoint of red resolves inside the sun in the six frames before 484.
-    const reveal=ease(483.76,484,b);
-    ruby.visible=reveal>0;
+
     u.white.value=.1*(1-ease(472,473.23,b));
     u.dusk.value=.48*(1-ease(473,484,b));
     boat.position.set(-.16*sin(phase*.64),.039+.034*sin(phase*2.34)+height-.157*spring,.098*cos(phase*.77));
@@ -281,22 +295,11 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     if(boat.visible) unfold(b);
     boat.updateMatrixWorld(true);
     u.boatPlace.value.copy(boat.position);
-    u.boatPlace.value.x+=55*(1-ease(487.1,488,b));
-    ruby.position.copy(center).applyMatrix4(boat.matrixWorld);
-    ruby.position.y+=.077+.039*cos(phase*1.8);
-    const settled=ruby.position.clone();
-    const drop=r(484,492,b);
-    const bounce=sin(PI*r(492,493.43,b))*.373+sin(PI*r(493.43,494.23,b))*.115;
-    ruby.position.x+=2.16*(1-drop)**2;
-    ruby.position.y+=5.84*(1-drop*drop)-height+bounce;
-    ruby.position.z-=.84*(1-drop);
-    ruby.scale.setScalar(.397*(ruby.visible?reveal:1));
+    const settled=center.clone().applyMatrix4(boat.matrixWorld);
+    settled.y+=.077+.039*cos(phase*1.8);
+    approachSeat(ruby,center,settled,b);
     u.heart.value=ruby.scale.x;
     u.jewel.value.copy(ruby.position);
-    const light=(az:number,el:number,radius:number)=>{
-      u.sun.value.set(sin(az),el,-cos(az)).normalize();
-      u.sunSize.value=radius;
-    };
     const p=boat.position.clone();
     if(b<476){
       // The camera travels with the page until the four corners close.
@@ -309,7 +312,6 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
         -.088*sin(A*t),'YXZ');
       shot(sheet.position,.13*sin(A*t)+.079*bank,1.34*bank,.81+4.11*a+.29*t,
            42+2*bank,.5+.028*sin(A*t),.428-.018*bank,-.071*sin(A*t)+.024*bank);
-      light(-.339+.389*bank,.201-.067*bank,.086-.007*bank);
       u.aperture.value=.0011+.0029*bank;
     }else if(b<480){
       const t=r(476,480,b);
@@ -318,44 +320,19 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
       const glide=ease(.015,.61,t),close=ease(478.49,480,b);
       sheet.quaternion.slerp(boat.quaternion,close);
       const eye=V(0,.58*close,0).applyQuaternion(boat.quaternion).add(p);
-      shot(eye,.079-.238*t-.361*close,1.34-.614*t-.506*close,
-        5.21+1.96*glide-1.21*t-.56*close,44+3*glide-5*close,.5,
-        .41+.054*t,.024-.129*t);
-      light(.05-.21*close,.134-.014*close,.079-.004*close);
+      const level=ease(0,1,t),pan=ease(.08,1,t);
+      shot(eye,.079-.522*pan,1.34-1.228*level,
+        5.21+1.96*glide-1.77*level,44+3*glide-5*level,.5,
+        .41+.102*level,.024*(1-level)-.048*sin(PI*t)**2);
       u.aperture.value=.004;
-    }else if(b<488){
-      // Follow the mast as it opens, then pull back into the falling shot.
-      // Extend the wide camera's path backwards to carry its velocity at 484.
-      const t=r(480,484,b),z=ease(480.21,483.88,b),sweep=sin(PI*t)**2;
-      const eye=V(.378*sweep,.58-.012*z,.104*sweep).applyMatrix4(boat.matrixWorld);
-      const q=ease(482.14,484,b),d=(b-484)/4;
-      const mix=(a:number,c:number)=>a+(c-a)*q;
-      eye.lerp(V(.01,4.48-2.19*d,0),q);
-      shot(eye,mix(-.52+.231*t+.21*sweep,-.46+.39*d),mix(.22+.195*sin(PI*t)-.14*t,.02+.209*d),
-        (5.4+.65*z-.9*sweep)**(1-q)*(11.62-.63*d)**q,42,
-        mix(.5-.017*t,.45+.071*d),mix(.464,.429+.036*d),mix(-.105+.175*t,.091-.133*d));
-      light(mix(-.16+.19*t,.491-.168*d),mix(.12,.135),mix(.075,.062));
-      u.aperture.value=mix(.004,.0013);
-    }else if(b<492){
-      const t=r(488,492,b);
-      // Carry the sunset and horizon past the splash. Follow the ball down.
-      const k=ease(488,492,b);
-      shot(V(.01-.20*k,2.29-1.65*t,0),-.07+.174*k,.229+.178*k,10.99-4.99*k,42,
-        .521-.029*k,.465+.040*k,-.042+.088*k);
-      light(.323+.092*k,.135-.018*k,.075-.008*k);
-      u.aperture.value=.0028;
     }else{
-      // Carry the exact motion of the incoming afterglow macro through the cut.
-      const e=1-ease(492,496,b),lead=elapsed/(205.424-203.0765);
-      const eye=settled.clone().lerp(V(-.19,.64,0),e);
-      eye.y-=.045*(1-e);
-      shot(eye,-.48+.21*lead+.584*e,.068-.072*lead+.32*e,
-        2.13+.29*lead+3.87*e,38+4*e,.684-.192*e,.584+.049*lead-.084*e,-.047+.062*lead+.093*e);
-      light(.605-.19*e,.117,.038+.029*e);
-      u.aperture.value=.014-.011*e;
+      const mast=V(0,.58,0).applyMatrix4(boat.matrixWorld);
+      const lens=descent(t,b,mast,settled);
+      shot(lens.aim,lens.yaw,lens.tilt,lens.range,lens.fov,lens.x,lens.y,lens.roll);
+      u.aperture.value=lens.aperture;
     }
-    if(wet>0)u.ring.value.set(.04,.1,.67+wet*1.18,3.18*Math.exp(-.512*wet)*(1-ease(493,496,b)));
-    if(thud>0)u.ring2.value.set(-.64,.1,.31+thud*1.31,3.97*Math.exp(-.75*thud)*(1-ease(494,496,b)));
+    if(wet>0)u.ring.value.set(.04,.1,.67+wet*1.18,3.18*ease(0,.16,wet)*Math.exp(-.512*wet)*(1-ease(493,496,b)));
+    if(thud>0)u.ring2.value.set(-.64,.1,.31+thud*1.31,3.97*ease(0,.16,thud)*Math.exp(-.75*thud)*(1-ease(494,496,b)));
   }
   function show(camera:T.PerspectiveCamera) {
     u.invProj.value.copy(camera.projectionMatrixInverse);
@@ -374,18 +351,16 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     try{
       direct(state);
       eyes.apply(world,cam,state);
-      if(water.visible){
-        mirror.matrixAutoUpdate=false;
-        mirror.matrix.copy(reflectM).multiply(cam.matrixWorld).multiply(reflectM);
-        mirror.updateMatrixWorld(true);
-        mirror.projectionMatrix.copy(cam.projectionMatrix);
-        mirror.projectionMatrix.elements[9]*=-1;
-        mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-        water.visible=false;
-        renderer.setRenderTarget(refl);
-        show(mirror);
-        water.visible=true;
-      }
+      mirror.matrixAutoUpdate=false;
+      mirror.matrix.copy(reflectM).multiply(cam.matrixWorld).multiply(reflectM);
+      mirror.updateMatrixWorld(true);
+      mirror.projectionMatrix.copy(cam.projectionMatrix);
+      mirror.projectionMatrix.elements[9]*=-1;
+      mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+      water.visible=false;
+      renderer.setRenderTarget(refl);
+      show(mirror);
+      water.visible=true;
       renderer.setRenderTarget(local);
       show(cam);
       finish.draw(local,previous);
@@ -396,6 +371,7 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
         finish.draw(local,previous);
       }
     }finally{
+      water.visible=true;
       eyes.restore();
       renderer.autoClear=auto;
       renderer.setRenderTarget(previous);

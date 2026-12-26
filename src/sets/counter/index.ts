@@ -3,6 +3,7 @@ import type {FrameState,SetFactory} from '../../types';
 import {arc,hash,lerp,out,pop,ramp,smooth,TAU} from '../../time';
 import {Studio,blue,box,cylinder,dome,flat,group,ink,mesh,milk,paint,paper,print,red,ring,texture,tube,weld,yellow,type XYZ} from '../vinyl/studio';
 import {createLens} from './lens';
+import {aperture} from './aperture';
 import {fingerprintReader} from './reader';
 import {cabinet,carriage,collimator} from './chamber';
 import {font} from '../../art/draw';
@@ -10,6 +11,8 @@ const {sin,cos,PI}=Math;
 const hit=(b:number,t:number)=>b<t?0:Math.exp(-6*(b-t));
 const snap=(b:number,t:number)=>smooth(t-.43,t+.015,b)+.041*hit(b,t+.015)*sin(18*(b-t-.015));
 const R=.54;
+// Pair distance and field of view across each optical handoff.
+const bedDepth=5.25,labDepth=4.62;
 function disc(g:T.Object3D,m:T.Material,p:XYZ,r:number,d:number,n=56){
  const o=cylinder(g,m,p,r,d,n);o.rotation.x=PI/2;return o;
 }
@@ -160,11 +163,11 @@ function playfield(s:Studio){
    .39+.618*pull-1.033*gauge];
   const follow=arm*.72+.28*catchUp;
   for(let i=0;i<3;i++){
-   eye[i]=lerp(eye[i],p[i]+(i===2?.737:0),catchUp);
+   eye[i]=lerp(eye[i],p[i]+(i===2?bedDepth:0),catchUp);
    at[i]=lerp(at[i],p[i],follow);
   }
   const focus=1-smooth(.5,.94,pull)+arm;
-  s.aim(eye,at,39+1.84*pull-5.24*gauge-.84*catchUp,.053-.106*drift+.09*fall-.037*arm,.82,.074+.158*arc(pull)+.31*arc(catchUp),
+  s.aim(eye,at,39+1.84*pull-5.24*gauge-.84*catchUp,.053-.106*drift+.09*fall-.037*arm,.82+.02*catchUp,.074+.158*arc(pull)+.31*arc(catchUp)+.007*catchUp,
    [lerp(at[0],p[0],focus),lerp(at[1],p[1],focus),lerp(at[2],p[2],focus)]);
   updateCabinet(b);
  }
@@ -252,11 +255,12 @@ function measure(s:Studio){
   });
   // The central loupe stays in frame while the eight samples spin up.
   const spread=smooth(343.09,346.3,b),close=smooth(347.38,350.63,b);
-  const distance=.737+4.132*start+7.68*spread-11.809*close;
+  const distance=lerp(bedDepth,4.869,start)+7.68*spread-(12.549-labDepth)*close;
   const sweep=arc(ramp(341.392,350.63,b));
   const eye:XYZ=[-.32*distance*sweep*cos(k*.49),.19*distance*sweep*sin(k*.62),distance];
   const at:XYZ=[-.437*sweep*cos(k*.773),-.289*start-.635*spread+.924*close,0];
-  const roll=-.109*sweep*cos(k*.516),fov=40+5.6*start-.78*close,rush=.081+.14*arc(start)+.13*arc(close);
+  const roll=-.109*sweep*cos(k*.516),fov=40+5.6*start-.78*close;
+  const rush=.081+.14*arc(start)+.13*arc(close)+.106*smooth(350,350.63,b);
   const w=smooth(341.738,342.798,b);
   const p:XYZ=[0,0,0];
   lead.update(b);
@@ -266,9 +270,19 @@ function measure(s:Studio){
   mag.rotation.set(-eye[1]*.119,eye[0]*.153,1.733-k*.662-.835*sin(k*.98));
   mag.scale.setScalar(1.13+.085*sin(k*TAU)+.394*descend);
   ball.position.set(...p);
-  s.aim(eye,at,fov,roll,.84,rush,p);
+  s.aim(eye,at,fov,roll,.84+.029*smooth(350,350.63,b),rush,p);
+  if(b>349){
+    // The lens leaves its holder on the optical axis. The camera continues
+    // into the bore, so the rim clears the frame before the carrier lets go.
+    const fly=smooth(349,350.63,b);
+    const axis=s.camera.getWorldDirection(new T.Vector3());
+    mag.position.lerp(axis.multiplyScalar(1.34).add(s.camera.position),fly);
+    const orientation=s.camera.quaternion.clone().multiply(
+      new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),mag.rotation.z));
+    mag.quaternion.slerp(orientation,fly);
+  }
  }
- return {root,draw};
+ return {root,draw,loupe:lead.root};
 }
 
 // A cross section of the ceramic dot, with each layer mounted on an independent
@@ -361,7 +375,7 @@ function dissect(s:Studio){
   const end=R*4.68/.72;
   // End on a 236px projected radius, then 435px/s down, at 1920x1080.
   const roll=.145*sin(k*.768)*(1-u);
-  const r=lerp(.74+5.024*smooth(350.63,352.89,b)-1.537*smooth(353.18,356.641,b),end,release);
+  const r=lerp(lerp(labDepth,5.764,smooth(350.63,352.89,b))-1.537*smooth(353.18,356.641,b),end,release);
   const a=sin(PI*u)*.466*sin(k*.739);
   // Stop the lens down while both the report and its specimen are in view.
   const rush=(.187+.374*arc(u))*(1-release);
@@ -376,22 +390,35 @@ export const createCounter:SetFactory=renderer=>{
  s.key.position.set(-4,9,7.5);
  const board=playfield(s),bed=measure(s),lab=dissect(s);
  const ball=dome(s.world,s.dotPaint,[0,0,0],R,72);
+ const lens=aperture(s,renderer,bed.loupe);
+ function stage(which:typeof board|typeof bed|typeof lab){
+   board.root.visible=which===board;
+   bed.root.visible=which===bed;
+   lab.root.visible=which===lab;
+   (s.world.background as T.Color).set(which===board?'#ff9cb4':which===bed?'#1345ce':'#181066');
+ }
  return {
   draw(f){
    const b=f.beat;
-   board.root.visible=b<341.392;
-   bed.root.visible=b>=341.392&&b<350.63;
-   lab.root.visible=b>=350.63;
    ball.visible=true;
+   lens.reset(ball);
    const end=smooth(356.784,359.491,b);
-   (s.world.background as T.Color).set(board.root.visible?'#ff9cb4':bed.root.visible?'#1345ce':'#181066').lerp(new T.Color(.016,.05,.93),end);
    s.world.environmentIntensity=lerp(.68,.52,end);s.key.position.set(-4,9+end,7.5-3.5*end);
+   const inside=b>340.32&&b<341.392?bed:b>349&&b<350.63?lab:null;
+   if(inside){
+    stage(inside);
+    inside.draw(f,ball);
+    lens.capture(f,ball);
+   }
+   stage(b<341.392?board:b<350.63?bed:lab);
+   (s.world.background as T.Color).lerp(new T.Color(.016,.05,.93),end);
    if(board.root.visible){
     const p=board.position(b);ball.position.set(...p);board.draw(f,p);
    }else if(bed.root.visible)bed.draw(f,ball);
    else lab.draw(f,ball);
+   if(inside)lens.open(b,ball);
    s.draw(renderer,f);
   },
-  dispose(){s.dispose()}
+  dispose(){lens.dispose();s.dispose()}
  };
 };

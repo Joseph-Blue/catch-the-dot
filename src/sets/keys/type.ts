@@ -1,9 +1,12 @@
 import {desk} from './props';
+import {mark} from './brand';
+import {messageWindow,release,sendFlight} from './message';
+import {keyAction} from './strike';
 import * as T from 'three';
 import paths from '../../data/typepaths.json';
 import {group,mesh,paint,box,weld,Studio,lerp3,flat,Material,ink,texture,dome} from '../vinyl/studio';
-import {lerp,hash,ramp,smooth} from '../../time';
-import {plain,bone,blue,spark,dot,arrow} from '../../art/draw';
+import {lerp,ramp,smooth} from '../../time';
+import {plain,bone,blue,dot,arrow} from '../../art/draw';
 const source=paths as Record<string,(string|number)[][]>;
 export class TypeCase {
  cache=new Map<string,T.BufferGeometry>();
@@ -37,7 +40,7 @@ export class TypeCase {
 export function mkKeyboard(s:Studio){
  const stage=group(s.world);
  const deck=group(stage);
- desk(s,stage);
+ const updateDesk=desk(s,stage);
  const paintA=paint('#f9f2d9',.315),paintB=paint('#e9d9ae',.37),paintC=paint('#ed734a',.34);
  const dark=paint('#131827',.32),base=paint('#1f30de',.25,.17),violet=paint('#5b6aff',.27),glowMint=flat('#70fefb');
  const body=group(deck),meter=group(deck);
@@ -60,9 +63,9 @@ export function mkKeyboard(s:Studio){
  const panel=texture(1024,c=>{
   c.fillStyle='#121021';c.fillRect(0,0,1000,1000);
   c.scale(1,5.2);
-  spark(c,87,84,59,'#59f6f3',0,8,.34);
-  plain(c,'CODEX',352,84,121,'#fff5c9','mono');
-  plain(c,'AGENT',770,84,121,'#8ef9f8','mono')
+  mark(c,1000/5.2,'white');
+  plain(c,'CODEX',366,93,113,'#fff5c9','mono');
+  plain(c,'AGENT',765,93,113,'#8ef9f8','mono')
  },196);
  const v=mesh(body,new T.PlaneGeometry(3.71,.713),new T.MeshBasicMaterial({map:panel}),-4.45,3.115,.154);v.castShadow=false;
  const lit=Array.from({length:3},(_,j)=>dome(body,j===0?s.lacquer:glowMint,[5.812+j*.45,3.12,.166],.133,24));
@@ -73,8 +76,7 @@ export function mkKeyboard(s:Studio){
   ['Z','X','C','V','B','N','M',',','.','/','↑','←'],
   ['Esc','Ctrl','Alt','输入消息','⌫','发送']
  ];
- const keymap:Record<string,T.Group>={};
- const keys:{g:T.Group,x:number,y:number,j:number,i:number,word:string}[]=[];
+ const keys:{g:T.Group,x:number,y:number,j:number,i:number,word:string,w:number,h:number}[]=[];
  const shapes=new Map<string,T.BufferGeometry>();
  function cap(m:Material,g:T.Group,ww:number,hh:number,z:number,size:number,r:number){
   const code=[ww,hh,z,size,r].join('-');
@@ -113,41 +115,40 @@ export function mkKeyboard(s:Studio){
    },224);
    const mat=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,alphaTest:.08});
    const face=mesh(g,new T.PlaneGeometry(w-.19,h-.18),mat,0,0,.62);face.castShadow=false;
-   keys.push({g,x,y,j,i,word});keymap[word]=g;
+   keys.push({g,x,y,j,i,word,w,h});
   }
  }
- let ball=dome(stage,s.dotPaint,[0,0,0],.491,80);
- function draw(b:number,hit:number){
+ const ball=dome(stage,s.dotPaint,[0,0,0],.491,80);
+ const strike=keyAction(keys,ball);
+ const message=messageWindow(stage,keys.find(k=>k.word==='发送')!);
+ function draw(b:number,hit:number,t:number){
+  updateDesk(b);
   for(const [i,bar] of meter.children.entries()){
    bar.scale.y=.64+.39*Math.cos(b*10-i*.58)+.61*hit;
   }
   lit.forEach((v,i)=>{v.scale.setScalar(.67+.45*Math.max(0,Math.cos((b-i*.46)*4.1)))});
-  const contacts=['?','R','M','发送'];
-  const q=ramp(-.534,2.73,b),phase=q*3,step=Math.min(Math.floor(phase),2),u=phase-step;
-  for(const {g,x,y,i,j,word} of keys){
-   const ripple=b*.92-i*.23+j*.38;
-   const contact=contacts.indexOf(word);
-   const tap=contact===-1?.55*Math.max(0,Math.sin(ripple*3.5))**5:Math.exp(-Math.abs(b-(-.534+1.088*contact))*7);
-   const scatter=smooth(3.07+hash(i+j*4)*.13,3.88,b);
-   g.position.set(x+scatter*x*.77,y+scatter*y*.57,.195+.085*Math.sin(ripple*3)-tap*.22+scatter*(3+hash(72+i+j*9)*3.96));
-   g.rotation.y=scatter*(i-6)*.33;g.rotation.x=scatter*j*1.53;
-  }
-  const bounce=4*u*(1-u),after=ramp(2.73,3.8,b);
-  const a=keymap[contacts[step]].position,d=keymap[contacts[step+1]].position;
-  const x=lerp(a.x,d.x,u)*(1-after),y=lerp(a.y,d.y,u)*(1-after);
-  const z=lerp(Math.min(.23,lerp(a.z,d.z,u))+1.11+bounce*1.47,8.56,after**1.225);
-  ball.position.set(x,y,z);
-  const squish=.097*Math.exp(-Math.abs(phase-Math.round(phase))*9)*(1-after);
-  ball.scale.setScalar(1+after**1.49*2.69+squish);
-  ball.scale.z*=1+.104*bounce-1.9*squish;
+  const {x,y,z}=strike(b,t);
+  const q=ramp(-.534,2.73,b);
+  message(b,s.world.background);
   const follow=smooth(1,2.6,b);
-  const lift=smooth(2.73,3.8,b);
+  const lift=smooth(2.73,3.8,Math.min(b,release));
+  const widen=smooth(release,3.76,b);
   // Pull out over the R-to-M bounce without jumping to a second lens.
   const wide=smooth(.26,1.59,b);
+  const glimpse=smooth(.52,1.13,b)*(1-smooth(1.47,2.06,b));
   const eye=lerp3([x-.71,y-1.16-1.98*smooth(-.5,.32,b),5.13+q*4.62],
     [2.7+follow*2.96-lift*5.55,-6.61+1.44*follow+lift*4.93,7.75-3.74*follow+lift*6.66],wide);
   const center=lerp3([x+1.28*(1-smooth(-.34,.53,b)),y-.113,1.46],[x+.07,y+.04,1.14+lift*6.66],wide);
-  s.aim(eye,center,lerp(42,60-15*follow+8*lift,wide),lerp(-.175+.13*b,.172-.44*follow+lift*.71,wide),1.4,lift*.41+.15*hit,[x,y,z]);
+  center[1]+=.36*glimpse;center[2]+=.56*glimpse;
+  eye[2]+=1.98*widen; eye[1]+=.67*widen;
+  // The window now covers the deck. Line up the ball's lighting and lens
+  // with the reply camera before handing the trajectory to that set.
+  const turn=smooth(3.49,3.8,b);
+  eye[0]=lerp(eye[0],center[0]-1.19,turn);
+  eye[1]=lerp(eye[1],center[1]-.04,turn);
+  const roll=lerp(-.175+.13*b,.172-.44*follow+lift*.71,wide);
+  s.aim(eye,center,lerp(42,60-15*follow+8*lift,wide),lerp(roll,.29,turn),1.4-.79*glimpse,lerp(lift*.41+.15*hit,.047+.11*hit,turn),[x,y,z]);
+  sendFlight(s,ball,b);
  }
  return {stage,draw,deck,keys}
 }

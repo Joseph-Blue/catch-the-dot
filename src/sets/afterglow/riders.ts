@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {type Atmosphere,params} from './helpers';
+import {choir,choirPose} from './choir';
 
 // Seats lie on the two folded triangles. Leave room behind the pilot for the
 // wing-level tracking shot. Other planes carry a ninth, coloured pilot.
@@ -25,7 +26,9 @@ float flutter(float x,float z,float id){
 `;
 // Ambient occlusion under each passenger, in actual wing coordinates.
 export const seatShadows=/* glsl */`
+${choirPose}
 float penumbra(vec2 p,vec3 seat) {
+  if(choirMotion.x>0.)seat.x=seatX(seat);
   vec2 d=(p-seat.xy)/seat.z;
   float rr=dot(d,d);
   return .37*exp2(-rr*2.3)+.24*exp2(-rr*.61);
@@ -48,10 +51,12 @@ varying vec4 pose;
 varying vec3 center;
 varying vec3 rightAxis,upAxis;
 varying float radius,faceScale,roll;
+uniform vec4 choirVoice;
 `;
 const vs=/* glsl */`
 ${params}
 ${wingPose}
+${choirPose}
 ${varying}
 attribute vec2 identity;
 attribute vec4 seat;
@@ -71,6 +76,8 @@ void main(){
   float zoom=wingScale(instanceMatrix,hero);
   if(n>7.5&&hero>.5){gl_Position=vec4(-4.,-4.,1.,1.);return;}
   float x=seat.x,z=seat.y;
+  float sync=choirMotion.x,sway=rock(z);
+  if(sync>0.)x=seatX(seat.xyz);
   float wI=-.86185253*abs(x)+.50529665*z+.87113142;
   float wT=.92620137*abs(x)-.13502708*z-.23278668;
   float flex=wI*flutter(.384,.91,id)+wT*flutter(1.437,.727,id);
@@ -79,6 +86,11 @@ void main(){
   float jump=fract(tempo*.5+seed*.52-id*.19);
   float height=.047*pow(max(0.,sin(PI*(jump-.15)*1.69)),2.)*(.83+.34*sin(n*7.));
   float stretch=1.+.064*sin(TAU*jump-1.66)+.016*sin(epoch*6.8+n);
+  if(sync>0.){
+    // Compress against the paper at each onset, then lengthen into the note.
+    height*=1.-sync;
+    stretch=mix(stretch,1.+choirMotion.w*(.95+.11*seed),sync);
+  }
   float lift=(n>7.5?.054:base)+seat.z*(.023+stretch)+height;
   vec3 local=vec3(x,lift,z)*zoom;
   vec3 p=(instanceMatrix*vec4(local,1.)).xyz;
@@ -88,6 +100,7 @@ void main(){
   rightAxis=normalize(cross(vec3(0.,1.,0.),toEye));
   upAxis=cross(toEye,rightAxis);
   float ang=.13*sin(tempo*1.44+seed*TAU)+.12*sin(n*3.+id);
+  if(sync>0.)ang=ang*(1.-.79*sync)-.43*sway;
   xy=position.xy*1.017;
   vec2 disp=turn(xy*vec2(inversesqrt(stretch),stretch),ang);
   float spread=1./sqrt(max(.25,1.-sq(radius/length(center))));
@@ -100,6 +113,12 @@ void main(){
   float gaze=.141*sin(epoch*2.57+id*8.3+n*.71)-.099*sign(x);
   float look=.092*sin(1.85*epoch+n*.95)+.038;
   pose=vec4(gaze,look,smoothstep(.017,.091,blink),smile);
+  if(sync>0.){
+    pose.xy=mix(pose.xy,vec2(-.067*sign(seat.x)+.116*sway,.037+.131*choirVoice.x),sync);
+    pose.z=mix(pose.z,.94+.1*choirVoice.x,sync);
+    float joy=step(.67,seed)+step(.29,seed)*choirVoice.z+choirVoice.w;
+    pose.w=mix(pose.w,min(1.,joy),sync);
+  }
   roll=ang;
 }
 `;
@@ -123,7 +142,18 @@ vec3 portrait(vec3 body,vec2 N,float aa){
   float r=ramp(length(P-vec2(.081,-.08*open))-.03,aa);
   vec3 iris=vec3(.007,.004,.021)+vec3(.028,.016,.029)*(1.-smoothstep(-.23,.04,P.y));
   iris+=(1.-lid)*(g*vec3(1.83,1.78,1.71)+r*vec3(.82,.86,1.24))*smoothstep(3.1,7.2,faceScale);
-  return mix(body*(1.-.22*mask),iris,mask);
+  vec3 skin=mix(body*(1.-.22*mask),iris,mask);
+  // A single tiny singing vowel. Fade it out on distant flights before
+  // its vertical extent becomes smaller than the pixel filter.
+  if(choirVoice.x>0.&&faceScale>5.){
+    vec2 mouth=N-vec2(pose.x*.87,pose.y-.379);
+    vec2 lips=vec2(.08+.101*choirVoice.y,.042+.162*choirVoice.x);
+    float edge=(length(mouth/lips)-1.)*min(lips.x,lips.y);
+    float opacity=ramp(edge,aa)*smoothstep(5.,10.,faceScale)*smoothstep(.01,.29,choirVoice.x);
+    vec3 tone=mix(vec3(.033,.004,.025),vec3(.52,.053,.093),1.-smoothstep(-.15,-.03,mouth.y));
+    skin=mix(skin,tone,opacity);
+  }
+  return skin;
 }
 void main(){
   float r2=dot(xy,xy),aa=clamp(.57*fwidth(xy.x),.0001,.188);
@@ -166,7 +196,11 @@ export function passengers(u:Atmosphere,flock:T.InstancedMesh){
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geo.setAttribute('seat',new T.Float32BufferAttribute(berths,4));
  geo.setAttribute('identity',flock.geometry.getAttribute('identity'));
- const mesh=new T.InstancedMesh(geo,new T.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs}),flock.count);
+ const score=choir();
+ const uniforms={...u,...score.uniforms};
+ (flock.material as T.ShaderMaterial).uniforms=uniforms;
+ const mesh=new T.InstancedMesh(geo,new T.ShaderMaterial({uniforms,vertexShader:vs,fragmentShader:fs}),flock.count);
+ mesh.onBeforeRender=flock.onBeforeRender=()=>score.sing(u.tempo.value);
  mesh.instanceMatrix=flock.instanceMatrix;
  mesh.frustumCulled=false;
  return mesh;

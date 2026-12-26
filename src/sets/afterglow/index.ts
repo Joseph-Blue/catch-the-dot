@@ -10,11 +10,15 @@ import {vessel} from './vessel';
 import {galaxy} from './galaxy';
 import {migration,pickup} from './flight';
 import {lights} from './lights';
-import {choices} from './choice';
+import {beaconCues,choices} from './choice';
 import {grade} from './grade';
 import {deckLoad,hopLoad,wingLoad} from '../../acting/sea';
 
-export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
+// Match projected radii on the downbeat. Both lenses use the same 43° field.
+export const boxDistance=3.05;
+export function createAfterglow(renderer:T.WebGLRenderer,box?:{
+  camera:T.PerspectiveCamera,passenger:T.Vector3
+}):SetInstance {
   const u=makeUniforms();
   const world=new T.Scene();
   const cam=new T.PerspectiveCamera(39,16/9,.04,1250);
@@ -22,7 +26,7 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
   const reflectM=new T.Matrix4().makeScale(1,-1,1);
   const release=tables(renderer,u);
   const {dome,water}=sea(u);
-  const {boat,ruby,center}=vessel(u);
+  const {boat,ruby,center,nest}=vessel(u);
   const eyes=cast(ruby.material);
   const finish=grade(renderer,u);
   const flight=migration(u);
@@ -35,6 +39,7 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
   u.waterMap.value=refl.texture;
   world.add(dome,water,boat,ruby,lights(u),flight.cluster,field.group);
   const sampler=choices();
+  const airborne=beaconCues.find(cue=>cue.line===76)!;
   world.add(sampler.group);
   const size=new T.Vector2();
 
@@ -58,9 +63,13 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
   function direct(state:FrameState){
     const {t,beat}=state;
     const elapsed=t-203.0765;
-    u.epoch.value=elapsed;
+    // Ease into the held reverse angle while the choices are being read.
+    // The eyes, beat, lead wing, lyric commits and next downbeat stay live.
+    const hold=ease(239.05,239.8,t)*(1-ease(airborne.leave,241.52,t));
+    const fleetTime=lerp(t,240.72,.68*hold);
+    u.epoch.value=fleetTime-203.0765;
     u.tempo.value=beat;
-    flight.draw(t);
+    flight.draw(t,fleetTime);
     field.draw(t);
     u.pulse.value=state.kick;
     u.heat.value=ease(213,232,t)*(1-ease(233,239,t));
@@ -84,6 +93,15 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         -.013*(ease(249.87,250.01,t)-ease(250.01,250.18,t));
     }
     boat.rotation.set(.044*Math.sin(phase*1.34),.11*Math.cos(phase*.92),.038*Math.sin(phase*1.49));
+    // Fold the long hull inward as it becomes the first carousel miniature.
+    const landing=nest.value=ease(254.45,255.086,t);
+    const scale=.397/.34;
+    boat.scale.setScalar(lerp(1,scale,landing));
+    if(landing>0){
+      const turn=Math.max(0,beat-624)*Math.PI;
+      boat.rotation.set(boat.rotation.x*(1-landing),lerp(boat.rotation.y,-.102*Math.sin(turn/2),landing),
+        lerp(boat.rotation.z,.055*Math.sin(turn),landing));
+    }
     boat.updateMatrixWorld(true);
     u.boatPlace.value.copy(boat.position);
     ruby.position.copy(center).applyMatrix4(boat.matrixWorld);
@@ -121,7 +139,7 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         const height=4.2*(1-ease(pickup,229.04,t))**1.6;
         const approach=V(.76*height,height,.84*height);
         ruby.position.add(approach);
-        const p=r(238.818,241.6673,t),lift=r(238.818,239.3,t);
+        const p=r(238.818,241.6673,fleetTime),lift=r(238.818,239.3,t);
         const leap=ease(238.818,239.13,t);
         ruby.position.lerp(V(.14*Math.sin(2.9*p)+.32*(1-ease(238.84,239.13,t)),
           .31+.49*p,.02*Math.sin(p*4.)),leap);
@@ -164,7 +182,7 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         light(lens.sun,lens.height,lens.radius);
         u.aperture.value=lens.aperture;
         u.white.value=.31*ease(pickup,229.013,t)*(1-ease(0,.169,a))
-          +lerp(.484,.63,ease(241.18,241.6673,t))*ease(.81,1,p);
+          +lerp(.484,.63,ease(241.18,241.6673,t))*ease(.81,1,r(238.818,241.6673,t));
       }else{
         const p=r(241.6673,247.89,t);
         const release=ease(.679,1,p);
@@ -191,15 +209,17 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
       ruby.position.y+=1.55*Math.max(249.66-t,0)*close*close
         +.397*deckLoad(t)+.066*4*hop*(1-hop);
       if(t<253.26)u.ring.value.set(-.64,.1,(t-249.66)*2.18,t<249.66?0:Math.exp(-(t-249.66)*1.31)*4.22);
-      // Hold the moon and the beacon in place until 我 lands, then bring
-      // the focus onto the passenger before the final rush to the lens.
-      const exit=r(253.26,255.086,t),rush=ease(.831,1,exit);
+      // Let the passenger rise for the ellipsis and return to the same seat
+      // on beat 624. Keep the former lyric area clear until the type lifts.
+      const exit=r(253.26,255.086,t);
       ruby.position.y+=.73*ease(.094,.93,exit);
+      if(landing>0)ruby.position.lerp(V(0,(.56+.002*Math.sin(beat*Math.PI))*scale,0).add(boat.position),landing);
       const turn=lerp(.3,exit,ease(.20,.50,exit));
       const wide={aim:V(0,.54,0),yaw:-.3+.21*p,tilt:.14-.088*p,range:11.5-2.4*p,
         fov:39,x:.69,y:.65,roll:-.006,sun:.243,height:.132,radius:.056+.015*ease(.03,.51,p),aperture:.001,lift:0};
-      const portrait={aim:ruby.position,yaw:-.22+.43*turn,tilt:.047,range:lerp(3.42-.71*exit,.46,rush),
-        fov:43,x:.631+.120*ease(0,.77,turn)-.251*rush,y:.601+.013*ease(0,.77,turn)-.104*rush,
+      const portrait={aim:ruby.position,yaw:-.22+.43*turn,tilt:.047+.007*landing,
+        range:lerp(3.42-.71*exit,boxDistance*.397/.34,landing),
+        fov:43,x:lerp(.631+.120*ease(0,.77,turn),.5,landing),y:lerp(.601+.013*ease(0,.77,turn),.5,landing),
         roll:.051-.09*turn,sun:.234,height:.136,radius:.057,aperture:.012,lift:0};
       let lens=travel(wide,portrait,ease(253.20,254.18,t));
       if(t<248.78){
@@ -220,7 +240,16 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         u.sun.value.lerp(moon,1-ease(248.62,248.78,t)).normalize();
       }
       u.aperture.value=lens.aperture;
-      u.edge.value=ease(.962,1,exit)*.75;
+      if(box){
+        // The outer part of the iris still sees live water. Rebase the
+        // miniature camera at the sea passenger, preserving scale and roll.
+        cam.position.copy(box.camera.position).sub(box.passenger).multiplyScalar(scale).add(ruby.position);
+        cam.quaternion.copy(box.camera.quaternion);
+        cam.fov=box.camera.fov;
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld(true);
+        u.focus.value=cam.position.distanceTo(ruby.position);
+      }
     }
     flight.renderEscort(cam,t);
     u.heart.value=ruby.scale.x;

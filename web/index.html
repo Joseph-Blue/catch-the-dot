@@ -7,7 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff442d'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3C/svg%3E">
 <title>Catch the Dot · 稳稳地接住你</title>
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+a,img,svg,canvas,video{-webkit-user-drag:none}
+:focus:not(:focus-visible){outline:none}
 html{background:#111115;color:#fff6e5;color-scheme:dark;font:14px "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif}
 body{margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh}
 main{position:relative;width:min(96vw,calc((100vh - 165px)*1.77778),1920px);width:min(96vw,calc((100dvh - 165px)*1.77778),1920px);min-width:min(620px,96vw);margin:14px auto}
@@ -60,7 +62,7 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
  main{width:100vw;min-width:0}
 }
 @media(max-width:895px),(max-height:660px){
- small,#frames,#vol{display:none}
+ small,#vol{display:none}
  header{padding:0 10px;gap:9px}
  footer{gap:4px;padding:0 5px}
  h1{font-size:16px;gap:7px}
@@ -76,8 +78,6 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
  #badge{display:none}
  h1{margin-right:auto}
  #download,#mix,#update{font-size:11px;padding:5px}
- .length,#back,#next{display:none}
- select{max-width:40vw}
 }
 @media(max-width:405px){
  header{gap:4px}
@@ -94,6 +94,110 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
  .expanded header{padding-block:8px 20px}
  .expanded #transport{padding-bottom:max(6px,env(safe-area-inset-bottom))}
 }
+#aboutLink{font-size:13px}
+#frames,#fps{font:12px ui-monospace,"Liberation Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+#frames{min-width:6ch}
+#fps{color:#ffbaa7;min-width:9.6ch;text-align:left}
+#fps:before{content:"";display:inline-block;width:1px;height:.85em;background:#514e56;vertical-align:-1px;margin-right:8px}
+#settings{font:600 12px ui-monospace,"Liberation Mono",monospace;gap:6px;color:#fff4e3;min-height:36px}
+#settings:hover,#settings[aria-expanded=true]{color:#ff785f}
+#settings svg{width:19px;height:19px}
+dialog{color:#fff6e5;background:#1c1b21;padding:0;border:1px solid #ffffff20;border-radius:16px;box-shadow:0 18px 76px #0009;max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overscroll-behavior:contain}
+dialog::backdrop{background:#08070ac9}
+dialog h2,dialog p,dialog dl,dialog dd{margin:0}
+dialog h2{font-size:17px;letter-spacing:.05em}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.close{font:24px/1 sans-serif;color:#e7e1dc;width:32px;height:32px;border-radius:50%;padding:0}
+.close:hover{background:#ffffff12}
+#settingsPanel{position:fixed;inset:auto 0 0 auto;margin:0;width:332px;padding:15px 17px 17px;border-radius:12px;background:#1d1c22f7}
+#settingsPanel::backdrop{background:transparent}
+#settingsPanel .dialog-head{margin-bottom:12px}
+#settingsPanel h2{font-size:15px}
+#settingsPanel .setting{display:grid;align-items:center;grid-template-columns:54px 1fr;gap:8px;margin-top:10px;font-size:13px;color:#d9d4cf}
+.choices{display:flex;padding:3px;gap:2px;border-radius:8px;background:#100f14}
+.choices button{flex:1;font-size:13px;border-radius:5px;padding:6px 2px;min-height:32px;min-width:0;font-variant-numeric:tabular-nums}
+.choices [aria-pressed=true]{background:#ff684f;color:#190f0c;font-weight:700}
+.choices button:disabled{opacity:.36;cursor:default;color:inherit}
+#settingsInfo{margin-top:15px;padding-top:12px;border-top:1px solid #ffffff17;color:#bcbbc4;font-size:12px;font-variant-numeric:tabular-nums}
+#aboutPage{width:760px;overflow:auto;background:#1b1a20;scrollbar-width:thin}
+#aboutPage .dialog-head{padding:12px 20px;position:sticky;top:0;background:#1b1a20;z-index:1}
+#sources{border-top:1px solid #ffffff21;padding:0 22px}
+#sources summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:16px 0;color:#ffd7b8}
+#sources summary::-webkit-details-marker{display:none}
+#sources summary:after{content:"＋";font-size:18px}
+#sources[open] summary:after{content:"−"}
+#sources[open]{padding-bottom:24px}
+#aboutPage h2{display:flex;gap:10px;align-items:center}
+#aboutPage h2:before{content:"";width:10px;height:10px;border-radius:50%;background:#ff5841;box-shadow:inset 0 2px 1px #fff4}
+#artwork{width:100%;height:auto;aspect-ratio:16/9;display:block;object-fit:cover;background:#101016}
+.about-body{display:grid;grid-template-columns:1fr 1.2fr;gap:26px;padding:24px 25px 27px;align-items:start}
+.about-body h3{margin:0 0 10px;font-size:19px;letter-spacing:.05em}
+.about-body p{color:#d5d1d3;font-size:13px;line-height:1.85}
+.about-body .tech{margin-top:12px;color:#c5bec8;font:12px/1.7 ui-monospace,"Liberation Mono",monospace}
+.about-body .address{display:flex;align-items:baseline;gap:7px;padding-top:15px;color:#ffe0be}
+.address code{font:13px ui-monospace,"Liberation Mono",monospace;color:#ff886d}
+.about-body dl{border-left:1px solid #ffffff1c;padding-left:22px}
+.about-body dt{color:#afaab5;font-size:12px;line-height:1.5}
+.about-body dd{font-size:15px;font-weight:600;line-height:1.55;color:#fff3de}
+.about-body dd+dt{margin-top:10px}
+@media(max-width:1050px),(max-height:740px){
+ footer{gap:5px}
+ #vol{width:66px}
+}
+@media(max-width:955px),(max-height:690px){
+ #vol,small{display:none}
+ #frames,#fps{font-size:11px}
+ #settings,#aboutLink{font-size:12px}
+}
+@media(max-width:780px),(max-height:590px){
+ footer{gap:3px}
+ #back,#next,#resolutionLabel{display:none}
+}
+@media(max-width:625px),(orientation:landscape) and (max-height:430px){
+ #transport footer{display:grid;grid-template-columns:auto 109px minmax(0,1fr) auto auto auto auto;gap:4px 3px}
+ #transport .spacer{display:none}
+ #back,#next{display:none}
+ #play{grid-area:1/1/3/2}
+ time{grid-area:1/2;align-self:end}
+ #frames{grid-area:2/2;align-self:start;justify-self:start;margin:0}
+ #fps{grid-area:2/2;align-self:start;justify-self:start;margin-left:6.8ch;min-width:9ch}
+ #fps:before{margin-right:5px}
+ #chapters{grid-area:1/3/3/4;width:100%;max-width:none;text-overflow:ellipsis}
+ #sound,#cc,#settings,#full{grid-row:1/3}
+ #sound{grid-column:4}
+ #cc{grid-column:5}
+ #settings{grid-column:6}
+ #full{grid-column:7}
+ #resolutionLabel{display:none}
+ #vol{display:none}
+ #stamp,.length{font-size:12px}
+ #aboutPage{width:440px}
+ .about-body{display:block;padding:18px 20px 22px}
+ .about-body dl{border:0;border-top:1px solid #ffffff1c;padding:14px 0 0;margin-top:14px}
+ .about-body h3{font-size:17px}
+ .about-body .tech{margin-top:8px}
+ .about-body .address{padding-top:9px}
+}
+@media(max-width:480px){
+ #cc{font-size:0;gap:0}
+ #cc:before{content:"CC";border:1.5px solid;border-radius:4px;padding:1px 2px;font:700 11px/1.1 sans-serif}
+ #cc[aria-pressed=true]:before{background:#ff6b53;color:#100f14;border-color:#ff6b53}
+ #cc i{display:none}
+ #chapters{font-size:12px}
+ #aboutLink{font-size:11px}
+}
+@media(max-width:380px){
+ #transport footer{gap:3px 1px;padding:0 2px;grid-template-columns:auto 100px minmax(0,1fr) auto auto auto auto}
+ #transport button{padding:4px}
+ #chapters{padding:4px 0}
+ h1 i{display:none}
+ #frames,#fps{font-size:10px}
+ header{gap:1px}
+}
+@media(max-width:340px){
+ #transport svg{width:18px}
+ #download:after{content:"↓";font-size:15px}
+}
 </style>
 </head>
 <body>
@@ -103,6 +207,7 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
   <span id="badge">实时预览</span>
   <a hidden id="download" download="稳稳地接住你 - MV.mp4" href="/film.mp4" aria-label="下载成片">下载成片 ↓</a>
   <button id="mix" title="切换原曲与增响版">增响版</button>
+  <a id="aboutLink" href="/2178/about" aria-haspopup="dialog">关于</a>
   <button id="update" hidden>新版本 ↻</button>
 </header>
 <section id="screen" aria-label="单击播放或暂停，双击全屏">
@@ -117,8 +222,9 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
   <span id="tip" class="tip" hidden></span>
   <footer>
     <button id="play" aria-label="播放" title="播放或暂停 (空格)"></button>
-    <time><span id="stamp">00:00</span><span class="length">/ 04:30</span></time>
+    <time><span id="stamp">00:00</span><span class="length" id="length">/ 04:33</span></time>
     <span id="frames" title="当前帧 · 逗号 / 句号逐帧查看"></span>
+    <span id="fps" title="实时播放帧率 · 最近一秒">— FPS</span>
     <span class="spacer"></span>
     <button id="back" title="上一段" aria-label="上一段"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
     <select id="chapters" aria-label="跳转至段落"></select>
@@ -127,9 +233,54 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
     <button id="sound" title="静音 (M)" aria-label="静音"><svg viewBox="0 0 24 24"><path d="M2 9h5l5-5v16l-5-5H2zm13-1q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z"/></svg></button>
     <input type="range" min="0" max="1" step="0.01" id="vol" value="1" aria-label="音量">
     <button id="cc" hidden aria-label="字幕" aria-keyshortcuts="C" aria-pressed="true" title="关闭字幕 (C)">字幕<i aria-hidden="true"></i></button>
+    <button id="settings" aria-label="播放设置" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></g></svg>
+      <span id="resolutionLabel"></span>
+    </button>
     <button id="full" title="全屏 (F)" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
   </footer>
 </div>
+<dialog id="settingsPanel" aria-labelledby="settingsTitle">
+  <div class="dialog-head"><h2 id="settingsTitle">播放设置</h2><button class="close" aria-label="关闭播放设置">×</button></div>
+  <div class="setting" id="qualityRow">
+    <span id="qualityLabel">画质</span>
+    <div role="group" aria-labelledby="qualityLabel" class="choices" data-option="quality">
+      <button value="high">高清</button><button value="lite">省流</button>
+    </div>
+  </div>
+  <div class="setting">
+    <span id="sizeLabel">分辨率</span>
+    <div role="group" aria-labelledby="sizeLabel" class="choices" data-option="height">
+      <button value="1080">1080p</button><button value="720">720p</button><button value="540">540p</button>
+    </div>
+  </div>
+  <div class="setting">
+    <span id="rateLabel">帧率</span>
+    <div role="group" aria-labelledby="rateLabel" class="choices" data-option="rate">
+      <button value="60">60 FPS</button><button value="30">30 FPS</button>
+    </div>
+  </div>
+  <p id="settingsInfo" role="status"></p>
+</dialog>
+<dialog id="aboutPage" aria-labelledby="aboutTitle">
+  <div class="dialog-head"><h2 id="aboutTitle">关于 Catch the Dot</h2><button class="close" aria-label="返回播放器">×</button></div>
+  <img id="artwork" loading="lazy" src="/cover.webp" alt="稳稳地接住你" width="1440" height="810">
+  <div class="about-body">
+    <section>
+      <h3>稳稳地接住你</h3>
+      <p>小红从键盘上起跳，穿过鼓点和星轨，坐上纸船。一路选了那么多词，最后只想说两个字。</p>
+      <p class="address">我 <code>[7522]</code> 在 <code>[2178]</code></p>
+      <p class="tech">Three.js × Remotion<br>1920 × 1080 · 60 FPS · <span id="runtime">04:33</span></p>
+    </section>
+    <dl>
+      <dt>原作</dt><dd>十元钱钱</dd>
+      <dt>续写填词 · 纯代码 MV 制作</dt><dd>GPT-6.3 Astra</dd>
+      <dt>Jazz-Funk × Big Beat Remix</dt><dd>Suno v6.1</dd>
+      <dt>能工智人</dt><dd>约瑟Blue (Joseph Blue)</dd>
+    </dl>
+  </div>
+  <details id="sources"><summary>片中数据与出处</summary><div id="references"></div></details>
+</dialog>
 </main>
 <script type="module" src="/live.js"></script>
 </body>

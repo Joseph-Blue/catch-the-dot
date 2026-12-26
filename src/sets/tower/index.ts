@@ -6,6 +6,7 @@ import {palette,seat,storey,sky,city,H,GAP,Paints} from './world';
 import {lockImpact} from './impact';
 import {orchestraView} from '../vinyl/change';
 import {chase} from './chase';
+import {goldGate} from './portal';
 import {crane,halo} from './crane';
 import {cityRelay} from './relay';
 const arrivals=[[127.84,123.4,121.34],[133.4,131.38]];
@@ -77,7 +78,7 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
  Object.assign(s.key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.05,far:52});s.key.shadow.camera.updateProjectionMatrix();
  const low=story(root,m,false),high=story(root,m,true);
  const relay=cityRelay(low.g,high.hook.base,m);
- const ride=chase(s,m);
+ const ride=chase(s,m),gate=goldGate(s);
  const joint=lockImpact(world,m);
  const ball=dome(s.world,s.dotPaint,[0,0,0],.351,48);
  function draw(f:FrameState){
@@ -85,8 +86,12 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
   const roll=PI*(smooth(127.48,130.22,b)-smooth(133.2,136.42,b));
   world.rotation.z=roll;
   background(b,roll,smooth(127.84,129.83,b)-smooth(133.91,138.55,b));
-  world.visible=b<140.63;
-  if(ride(b,ball)){s.draw(renderer,f);return}
+  world.visible=false;
+  const tracking=ride(b,ball,b>139.48);
+  if(b>=141.09){s.draw(renderer,f);return}
+  const rail=tracking?rear.capture(f,ball):null;
+  if(rail)ride(b,ball,false);
+  world.visible=true;
   const a=low.animate(b),d=high.animate(b);
   relay(f);
   joint(b-138.44,0,true);
@@ -119,12 +124,14 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
     ball.position.lerp(V(.121*sin(b*PI),.26*sin(b*PI),.188+.098*sin(b*PI)),u(135.69,137.17));
   }
   if(b>139.25){
-   const cam=V(...eye);
-   const near=cam.clone().normalize().multiplyScalar(cam.length()-.424);
-   ball.position.lerp(near,u(139.48,140.63));
+   // The lens passes through the ring instead of racing at the traveller.
+   const centre=u(139.25,139.96),dolly=u(139.8,141.35);
+   eye[0]*=1-centre;eye[1]*=1-centre;
+   eye[2]/=1+4.3*dolly*dolly;
+   ball.position.lerp(V(0,0,.13),centre);
   }
   s.aim(eye,target,fov,r,1.34,.025+.15*zoom,target);
-  s.draw(renderer,f);
+  if(rail)gate(renderer,f,ball,rail);else s.draw(renderer,f);
  }
  const rear=orchestraView(s,renderer);
  function orchestra(f:FrameState){

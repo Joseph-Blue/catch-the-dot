@@ -25,6 +25,7 @@ function shade(c:Ctx,width:number,w:number,opacity:number) {
 // Use the same absolute commit times for seeking, frame export and playback.
 // A new fork exists on the very frame that commits the previous ID.
 const beacons=new Map(beaconCues.map(cue=>[cue.sing,cue]));
+const airborne=beaconCues.find(cue=>cue.line===76)!;
 const stream=Object.values(spoken).flat().flatMap(group=>
  group.steps.map(step=>({i:group.line,step})));
 const prompts=stream.map(({i,step},j)=>{
@@ -59,18 +60,24 @@ function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number
  const dx=inset?Math.min(x,rx-89):x+24,dy=inset?y-64:y-8;
  // Only the winning path glows on the way back. The three labels are
  // already readable on the very first frame, even on six-frame notes.
- const lock=smooth(-Math.min(.26,duration*.8),-Math.min(.062,duration*.36),t-step.at);
+ const waiting=i===airborne.line&&step===spoken[i][airborne.word-1].steps.at(-1);
+ const lock=waiting?smooth(from,airborne.start,t)
+   :smooth(-Math.min(.26,duration*.8),-Math.min(.062,duration*.36),t-step.at);
  const back=smooth(-Math.min(.225,duration*.61),0,t-step.at);
- at(c,rx+188,ry);shade(c,287,65,.81);c.restore();
+ // Hold the chosen 在 in its original row until the sung onset. Only its
+ // glint moves home. The sky has the sole distribution in the meantime.
+ const held=waiting&&t>=airborne.start;
+ if(!held){at(c,rx+188,ry);shade(c,287,65,.81);c.restore()}
  // Lay the dormant forks underneath the live signal at the common origin.
  for(let j=rows.length-1;j>=0;j--){
   const {percent}=rows[j];
   const filtered=percent===null,selected=!filtered&&step.ids[j]===step.id;
+  if(held&&!selected)continue;
   const row=ry+(j-1)*58;
   const k=selected?lock:0;
   const alpha=selected||filtered?1:1-lock*.19;
   thread(c,dx,dy,rx-4,row,(percent??0)*.01,1,selected?back:0,alpha,t-from,filtered);
-  option(c,rx,row,rows[j],k,alpha);
+  option(c,rx,row,rows[j],k,alpha,held);
  }
 }
 
@@ -134,15 +141,6 @@ export function seaLyrics(c:Ctx,f:FrameState){
  const busy=i>=69&&i<=76;
  const sunset=i<63||i>=65&&i<69;
  c.save();
- if(quiet&&t>254.8){
-  const p=clamp((t-253.26)/(255.086-253.26));
-  const rush=smooth(.831,1,p);
-  const dist=lerp(3.42-.71*p,.46,rush);
-  const radius=540*.397/(Math.tan(43*Math.PI/360)*Math.sqrt(dist*dist-.397*.397));
-  c.beginPath();c.rect(0,0,1920,1080);
-  c.arc(1920*(.751-.251*rush),1080*(.614-.104*rush),radius+2,0,Math.PI*2);
-  c.clip('evenodd');
- }
  at(c,x,y-P*12,0,mag);
  c.globalAlpha=opacity;
  const flare=smooth(241.08,241.64,t)*(1-smooth(241.72,242.3,t));

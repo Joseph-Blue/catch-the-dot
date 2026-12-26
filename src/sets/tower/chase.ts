@@ -55,10 +55,10 @@ export function chase(s:Studio,m:Paints){
  const fromTrack=(pos:XYZ)=>V(...pos).applyQuaternion(heading).add(station);
  const anchors=[new T.Vector3(),new T.Vector3()];
  const releaseHeight=1.497;
- function animate(b:number,ball:T.Mesh){
+ function animate(b:number,ball:T.Mesh,active=b>=140.63){
    ball.scale.setScalar(1);
    ball.quaternion.identity();
-   shell.visible=b>=140.63;
+   shell.visible=active;
    if(!shell.visible)return false;
    traffic(b);
    const u=(a:number,d:number)=>smooth(a,d,b),p=(a:number,d:number)=>ramp(a,d,b);
@@ -89,7 +89,8 @@ export function chase(s:Studio,m:Paints){
    if(dock<1){
     // Decelerate the rail camera before it hands off to the crane.
     const coast=(end:number,span=.25)=>b<=end-span?b:b>=end+span?end:end-(end+span-b)**2/(4*span);
-    const q=ramp(140.63,150.65,coast(150.65));
+    // Roll in along the lead-in rails; match speed at the original first arch.
+    const q=b<140.63?.055*(Math.exp((b-140.63)/(.055*10.02))-1):ramp(140.63,150.65,coast(150.65));
     ball.position.set(...point(q));
     const tangent=V(...point(q+.003)).sub(V(...point(q))).normalize();
     const side=V(0,1,0).cross(tangent).normalize();
@@ -102,7 +103,7 @@ export function chase(s:Studio,m:Paints){
     const relative=(l:number,y:number,z:number)=>V(...center).addScaledVector(side,l).add(V(0,y,0)).addScaledVector(tangent,z).toArray() as XYZ;
     target=center;
     const view=p(140.63,143.78),swing=u(143.26,146.08);
-    const follow=.428+1.319*out(p(140.63,141.58));
+    const follow=.428+1.319+3.25*(1-u(139.42,141.58));
     eye=relative(.046*sin(view*TAU),.086+.156*out(view),-follow);
     roll=.048*arc(view);fov=54+2*arc(view);rush=.16+.03*arc(view);
     if(swing>0){

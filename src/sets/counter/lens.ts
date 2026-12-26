@@ -105,9 +105,10 @@ export const createLens = (s: Studio, parent: T.Group) => {
       c.beginPath(); c.arc(500,500,r,a*PI,b*PI); c.stroke();
     }
   });
-  const pane=mesh(root,new T.CircleGeometry(1.003,112),new T.MeshBasicMaterial({
+  const reflection=new T.MeshBasicMaterial({
     map:glass,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
-  }));
+  });
+  const pane=mesh(root,new T.CircleGeometry(1.003,112),reflection);
   pane.castShadow=pane.receiveShadow=false;
   return {root,update:(beat:number)=>{
     const k=beat-341;
@@ -115,5 +116,7 @@ export const createLens = (s: Studio, parent: T.Group) => {
     const step=1-Math.exp(-8*u)*cos(8*u);
     focus.rotation.z=-PI/6*(Math.floor(k)+step)-k*.16;
     pane.rotation.z=.12*sin(2.2*k);
+    // Fade the reflections of all nine loupes as focus enters the chamber.
+    reflection.opacity=1-T.MathUtils.smoothstep(beat,349,350.38);
   }};
 };

@@ -1,6 +1,10 @@
+import {displayChoices} from './display';
+import {frameMeter} from './meter';
+import {bindPanels} from './panels';
+import {buildSources} from './sources';
 import {chapters, getChapter} from '../src/chapters';
 import {edition, createFilm} from '../src/engine';
-import {clamp, DURATION, FPS, FRAMES} from '../src/time';
+import {AUDIO_DURATION, clamp, DURATION, FPS, FRAMES} from '../src/time';
 import {wave} from '../src/data/features.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
@@ -11,12 +15,18 @@ const progress = $<HTMLCanvasElement>('progress'), select = $<HTMLSelectElement>
 const play = $('play'), mix = $('mix'), sound = $('sound'), vol = $<HTMLInputElement>('vol');
 const tip = $('tip'), update = $('update'), msg = $('msg'), fullscreen = $('full');
 const params = new URLSearchParams(location.search);
-const getStatus = async ():Promise<{film:number,stamp:number,clean?:number}> => (await fetch('/status',{cache:'no-store'})).json();
+const getStatus = async ():Promise<{film:number,stamp:number,clean?:number,media?:string[]}> => (await fetch('/status',{cache:'no-store'})).json();
 const status:Awaited<ReturnType<typeof getStatus>> = await getStatus().catch(() => ({film:0,stamp:0}));
 const isFilm = !!status.film && !params.has('live');
 let hasClean = !!status.clean;
 let captions = (params.get('cc') ?? saved('mv-captions')) !== '0';
 const media = isFilm ? movie : audio;
+const display=displayChoices(isFilm,status.media??[],hasClean,()=>{
+  meter.reset();
+  void showVersion();
+});
+if(!isFilm && Number(params.get('w')))display.customWidth(clamp(Math.round(Number(params.get('w'))/16)*16,320,3840));
+const step=()=>FPS/display.rate;
 let film:Awaited<ReturnType<typeof createFilm>> | undefined;
 let original = params.has('original');
 let noticeTimer = 0;
@@ -35,20 +45,38 @@ function saved(key:string, value?:number) {
 }
 // Allow for media clocks truncating to whole microseconds and float rounding.
 const frameAt = (t:number) => clamp(Math.floor((t+2e-6)*FPS),0,FRAMES-1);
-const clock = (s:number) => [Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':');
-const frameLabel = (frame:number) => '#' + String(frame).padStart(5,'0');
+const clock = (s:number) => {
+  if(frameAt(s)>=FRAMES-step()) s=DURATION;
+  return [Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':');
+};
+const frameLabel = (frame:number) => '#' + String(Math.floor(frame/step())).padStart(5,'0');
 const restore = clamp(Number(params.get('t') ?? saved('position')) || 0,0,(FRAMES-1)/FPS);
 const icon = (button:HTMLElement,path:string,label:string) => {
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   button.setAttribute('aria-label',label);
 };
 for(const [time,title] of chapters) select.add(new Option(clock(time)+'  '+title,String(time)));
-$('frames').title = `当前帧 · ${FPS} fps · 逗号 / 句号逐帧查看`;
+$('length').textContent = '/ '+clock(DURATION);
+$('runtime').textContent=clock(DURATION);
 stage.hidden = isFilm;
 movie.hidden = !isFilm;
+const meter=frameMeter(movie,$('fps'));
 notice('载入中…');
 
-// A single source of time drives live drawing, the waveform, and frame stepping.
+// MP4 has the complete timeline. Only live rendering needs a clock after
+// the last audio sample. Pausing the tail must preserve its exact position.
+let tail:{time:number,start:number|null,rate:number}|null=null;
+const position = () => !tail ? media.currentTime : tail.start===null ? tail.time :
+  Math.min(DURATION,tail.time+(performance.now()-tail.start)*tail.rate/1000);
+const isPlaying = () => tail ? tail.start!==null : !media.paused;
+function setTail(time:number,running:boolean) {
+  tail={time,start:running ? performance.now() : null,rate:audio.playbackRate};
+  onPlayback();
+}
+function pause() {
+  if(!tail) media.pause();
+  else if(isPlaying()) setTail(position(),false);
+}
 let lastFrame = -1, lastChapter = -1, raf = 0;
 function drawProgress(t:number) {
   const dpr = devicePixelRatio || 1;
@@ -59,7 +87,7 @@ function drawProgress(t:number) {
   ctx.clearRect(0,0,w,h);
   const n = Math.min(wave.length,Math.floor(w/(3*dpr)));
   for(let i=0;i<n;i++) {
-    const a = .12+.75*wave[Math.floor(i/n*wave.length)];
+    const a = .12+.75*(wave[Math.floor(i/n*DURATION/AUDIO_DURATION*wave.length)] ?? 0);
     ctx.fillStyle = i/n<=t/DURATION ? '#ff5943' : '#605f6a';
     ctx.fillRect(w*i/n,h*(.5-.5*a),Math.max(1,w/n*.64),h*a);
   }
@@ -70,13 +98,19 @@ function drawProgress(t:number) {
   progress.setAttribute('aria-valuenow',String(Math.round(t/DURATION*100)));
   progress.setAttribute('aria-valuetext',clock(t)+' '+chapters[getChapter(t)][1]);
 }
-function draw(t=media.currentTime, force=false) {
-  const f = frameAt(t);
+function draw(t=position(), force=false) {
+  // A 30 fps stream holds each even-numbered 60 fps frame for two ticks.
+  const f = Math.floor(frameAt(t)/step())*step();
   if(!force && lastFrame===f) return;
   const time = f/FPS;
-  try { if(!stage.hidden) film?.draw(time,captions) }
+  try {
+    if(!stage.hidden && film) {
+      film.draw(time,captions);
+      if(isPlaying()&&!document.hidden)meter.paint();
+    }
+  }
   catch(err) {
-    media.pause();
+    pause();
     notice('实时画面加载失败，请刷新重试。');
     console.error(err);
     return;
@@ -87,6 +121,7 @@ function draw(t=media.currentTime, force=false) {
   $('stamp').textContent = clock(time);
   $('frames').textContent = frameLabel(f);
   drawProgress(time);
+  if(tail) saved('position',f>=FRAMES-step() ? 0 : time);
 }
 
 // In film mode only the optional original track needs a second decoder.
@@ -115,18 +150,20 @@ function toggleMute() {
 let syncAfter = 0;
 function syncTrack() {
   if(!isFilm || !original || movie.paused || movie.seeking || movie.readyState<3) return;
+  // Let the original decoder finish its last samples without chasing silence.
+  if(movie.currentTime>=AUDIO_DURATION) return;
   // Resist the transient skew while the two decoder clocks settle. Chasing it
   // every frame can repeatedly restart audio output before the first sample.
   if(audio.seeking || audio.paused || performance.now()<syncAfter) return;
   const delta = movie.currentTime-audio.currentTime;
   if(Math.abs(delta)>.07) {
     const decoderDelay = clamp(delta*.8,0,.085);
-    audio.currentTime = movie.currentTime+decoderDelay;
+    audio.currentTime = Math.min(AUDIO_DURATION,movie.currentTime+decoderDelay);
     syncAfter=performance.now()+2000;
   }
 }
 function startTrack() {
-  if(!isFilm || !original || movie.paused || movie.seeking) return;
+  if(!isFilm || !original || movie.paused || movie.seeking || movie.currentTime>=AUDIO_DURATION) return;
   syncAfter = performance.now()+300;
   audio.currentTime = movie.currentTime;
   audio.playbackRate = movie.playbackRate;
@@ -140,58 +177,74 @@ function startTrack() {
   });
 }
 function setTrack() {
-  const t = media.currentTime, playing = !media.paused, rate = media.playbackRate;
+  const t = position(), playing = isPlaying(), rate = media.playbackRate;
   applySound();
   if(isFilm) {
     if(!original) { audio.pause(); return }
-    if(playing) movie.pause();
     if(!audio.src.endsWith('/source.mp3')) audio.src='/audio/source.mp3';
-    if(playing) resume();
+    if(playing && t<AUDIO_DURATION) { movie.pause(); resume() }
   } else {
     audio.defaultPlaybackRate = rate;
     audio.src = original ? '/audio/source.mp3' : '/audio/master.m4a';
     audio.playbackRate = rate;
-    audio.currentTime = t;
-    if(playing) resume();
+    audio.currentTime = Math.min(t,AUDIO_DURATION);
+    if(playing && !tail) resume();
   }
 }
 function seek(time:number) {
+  meter.reset();
   const t = frameAt(time)/FPS;
+  if(!isFilm && t>=AUDIO_DURATION) {
+    const running=isPlaying();
+    if(!tail) {
+      audio.pause();
+      audio.currentTime=AUDIO_DURATION;
+    }
+    setTail(t,running);
+    draw(t);
+    return;
+  }
+  const resumeAudio=tail && isPlaying();
+  tail=null;
   // Land inside the target sample, even with fractional decoder timestamps.
   media.currentTime = t+(isFilm ? .25/FPS : 0);
   draw(t);
+  if(resumeAudio) resume();
 }
 function tick() {
-  draw();
+  const t=position();
+  if(tail && t>=DURATION) { setTail(DURATION,false); return }
+  draw(t);
   syncTrack();
-  if(!media.paused) raf=requestAnimationFrame(tick);
+  if(isPlaying()) raf=requestAnimationFrame(tick);
 }
 let wasPlaying=false;
 function onPlayback() {
   // A missing file can fire a pause before its error handler runs.
-  if(!media.error) wasPlaying=!media.paused;
+  if(!media.error) wasPlaying=isPlaying();
   cancelAnimationFrame(raf);
-  if(media.paused) {
+  if(!isPlaying()) {
+    meter.reset();
     icon(play,'M6 3L21 12L6 21Z','播放');
     draw();
   } else {
     icon(play,'M5 4h5v16H5zm9 0h5v16h-5z','暂停');
     raf=requestAnimationFrame(tick);
   }
-  wake();
 }
 function resume() {
+  if(tail) { setTail(position(),true); return }
   media.play().catch(err => {
     if(err.name!=='AbortError' && !media.error) notice('请点击播放按钮重试',2500);
   });
 }
 function toggle() {
-  if(!media.paused) { media.pause(); return }
-  if(media.ended || frameAt(media.currentTime)===FRAMES-1) seek(0);
+  if(isPlaying()) { pause(); return }
+  if(frameAt(position())>=FRAMES-step()) seek(0);
   resume();
 }
 function reload(live=false) {
-  params.set('t',String(media.error ? (lastFrame<0?restore:lastFrame/FPS) : media.currentTime));
+  params.set('t',String(media.error ? (lastFrame<0?restore:lastFrame/FPS) : position()));
   params.set('cc',captions?'1':'0');
   if(live) params.set('live','');
   if(original) params.set('original',''); else params.delete('original');
@@ -210,12 +263,13 @@ function loadMovie(src:string) {
     held.getContext('2d')!.drawImage(movie,0,0);
     held.hidden=false;
   }
+  meter.reset();
   audio.pause();
   movie.defaultPlaybackRate=rate;
   movie.preload='auto';
   movie.src=src;
   movie.playbackRate=rate;
-  movie.currentTime=t;
+  movie.currentTime=Math.min(t,(FRAMES-.75)/FPS);
   applySound();
   if(playing) resume();
 }
@@ -230,24 +284,33 @@ async function showVersion() {
   const request=++selection, live=!isFilm || (!captions && !hasClean);
   cc.setAttribute('aria-pressed',String(captions));
   cc.title=(captions?'关闭字幕':'显示字幕')+' (C)';
-  const src=captions?'/film.mp4':'/clean.mp4';
+  const master=captions?'/film.mp4':'/clean.mp4';
   download.hidden=captions?!status.film:!hasClean;
-  download.href=src;
+  download.href=master;
   download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
   download.setAttribute('aria-label',captions?'下载成片':'下载无字幕版');
   download.textContent=(captions?'下载成片':'下载无字幕')+' ↓';
-  $('badge').textContent = live ? edition : `成片 · ${FPS} FPS`;
+  $('badge').textContent = live ? edition : `成片 · ${display.rate} FPS`;
   // An older preview server, or a folder with only the captioned export,
   // can keep its movie as the clock and use the renderer for the clean view.
-  if(isFilm) loadMovie(live?'/film.mp4':src);
+  if(isFilm) loadMovie(display.src(live||captions));
   if(live) {
+    if(liveReady && stage.width!==display.width){
+      const old=await liveReady;
+      if(request!==selection)return;
+      old.dispose(); film=undefined; liveReady=undefined;
+    }
     if(!liveReady) {
-      const width = Number(params.get('w')) || Math.min(1920,Math.max(960,Math.ceil(screen.clientWidth*devicePixelRatio/160)*160));
-      stage.width = clamp(Math.round(width/16)*16,320,3840);
-      stage.height = stage.width*9/16;
+      stage.width=display.width;
+      stage.height=stage.width*9/16;
       liveReady=createFilm(stage,'/');
     }
-    try { film=await liveReady }
+    try {
+      const next=await liveReady;
+      if(request!==selection)return;
+      film=next;
+      (window as any).film=film;
+    }
     catch(err) {
       if(request!==selection) return;
       console.error(err);
@@ -263,11 +326,12 @@ async function showVersion() {
     held.hidden=true;
     notice('');
   }
+  if(stage.hidden===live)meter.reset();
   stage.hidden=!live;
   movie.hidden=live;
   if(!live) pictureReady();
   // Initial startup seeks to restore below. Do not build frame zero first.
-  if(lastFrame>=0) draw(media.currentTime,true);
+  if(lastFrame>=0) draw(position(),true);
 }
 function saveCaptions() {
   saved('mv-captions',Number(captions));
@@ -284,13 +348,21 @@ function toggleCaptions() {
 }
 cc.onclick=toggleCaptions;
 media.addEventListener('play',onPlayback);
-media.addEventListener('pause',onPlayback);
-media.addEventListener('seeked',() => draw(media.currentTime,media.paused));
+media.addEventListener('pause',()=>{
+  // The native pause immediately before "ended" is not a user pause.
+  if(isFilm || tail || !audio.ended) onPlayback();
+});
+media.addEventListener('seeked',() => draw(position(),!isPlaying()));
 media.addEventListener('timeupdate',() => {
-  saved('position',media.ended ? 0 : media.currentTime);
+  if(!tail) saved('position',media.ended ? 0 : media.currentTime);
   syncTrack();
 });
-media.addEventListener('ended',() => saved('position',0));
+media.addEventListener('ended',() => {
+  if(!isFilm && !tail && audio.ended && AUDIO_DURATION<DURATION) setTail(AUDIO_DURATION,true);
+});
+media.addEventListener('ratechange',() => {
+  if(tail) setTail(position(),isPlaying());
+});
 if(isFilm) {
   for(const name of ['pause','ended','waiting','seeking']) movie.addEventListener(name,()=>audio.pause());
   movie.addEventListener('playing',startTrack);
@@ -298,7 +370,12 @@ if(isFilm) {
   for(const name of ['loadeddata','canplay','seeked']) movie.addEventListener(name,pictureReady);
   movie.addEventListener('error',()=>{
     if(!movie.error) return;
-    if(!captions && hasClean) {hasClean=false;void showVersion()}
+    const path=movie.getAttribute('src')??'';
+    if(path.startsWith('/media/')) {
+      display.fallback(path);
+      notice('已切回 1080p 原片',2200);
+    }
+    else if(!captions && hasClean) {hasClean=false;void showVersion()}
     else reload(true);
   });
 }
@@ -311,26 +388,67 @@ mix.onclick=()=>{original=!original;setTrack()};
 vol.oninput=()=>{muted=false;volume=+vol.value;saved('mv-volume',volume);applySound()};
 sound.onclick=toggleMute;
 play.onclick=toggle;
-select.onchange=()=>{seek(+select.value);select.blur()};
-$('back').onclick=()=>seek(chapters[getChapter(media.currentTime-1.4)][0]);
-$('next').onclick=()=>seek(chapters[Math.min(chapters.length-1,getChapter(frameAt(media.currentTime)/FPS)+1)][0]);
+select.onchange=()=>{seek(+select.value);if(picking) select.blur()};
+$('back').onclick=()=>seek(chapters[getChapter(position()-1.4)][0]);
+$('next').onclick=()=>seek(chapters[Math.min(chapters.length-1,getChapter(frameAt(position())/FPS)+1)][0]);
 
-let idleTimer=0, clickTimer=0;
+let idleTimer=0, clickTimer=0, picking=false, volumeDrag:number|null=null;
+const panelOpen=()=>player.classList.contains('panel-open') || !!document.querySelector('dialog[open]');
 function wake() {
   player.classList.remove('idle');
   clearTimeout(idleTimer);
-  if(!media.paused && player.classList.contains('expanded')) {
+  if(player.classList.contains('expanded')) {
     idleTimer=window.setTimeout(()=>{
-      if(!select.matches(':focus')) player.classList.add('idle');
-    },1900);
+      if(dragId===null && volumeDrag===null && !picking && !panelOpen() &&
+        !player.querySelector(':focus-visible')) player.classList.add('idle');
+    },500);
   }
 }
+let panelWasOpen=panelOpen();
+new MutationObserver(()=>{
+  const open=panelOpen();
+  if(open!==panelWasOpen) {panelWasOpen=open;wake()}
+}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','open']});
+// Pointer actions must not leave keyboard shortcuts attached to a control.
+// Tab navigation still gives each control its native focus and keyboard input.
+player.addEventListener('mousedown',e=>{
+  if(panelOpen() || e.button!==0 || !(e.target instanceof Element)) return;
+  if(e.target.closest('button,a,#progress')) {
+    e.preventDefault();
+    if(document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+});
+vol.onpointerdown=e=>{volumeDrag=e.pointerId};
+function releaseVolume(e:PointerEvent) {
+  if(e.pointerId!==volumeDrag) return;
+  volumeDrag=null;
+  vol.blur();
+  wake();
+}
+window.addEventListener('pointerup',releaseVolume);
+window.addEventListener('pointercancel',releaseVolume);
+// Native pickers also close without a change event (Escape or the same item).
+function watchPicker() {
+  picking=true;
+  if(!CSS.supports('selector(select:open)')) return;
+  const check=()=>{
+    if(!picking) return;
+    if(select.matches(':open')) window.setTimeout(check,80);
+    else select.blur();
+  };
+  window.setTimeout(check,80);
+}
+select.onpointerdown=watchPicker;
+select.onkeydown=e=>{
+  if(['Space','Enter','F4'].includes(e.code) || e.altKey && e.code==='ArrowDown') watchPicker();
+};
+select.onblur=()=>{picking=false};
 function displayFull(enabled:boolean) {
   player.classList.toggle('expanded',enabled);
   fullscreen.title = (enabled?'退出全屏':'全屏')+' (F)';
   fullscreen.setAttribute('aria-label',enabled?'退出全屏':'全屏');
   wake();
-  drawProgress(media.currentTime);
+  drawProgress(position());
 }
 async function full() {
   try {
@@ -362,8 +480,8 @@ function point(e:PointerEvent) {
 progress.onpointerdown=e=>{
   if(e.button!==0 || dragId!==null) return;
   dragId=e.pointerId;
-  continuePlaying=!media.paused;
-  media.pause();
+  continuePlaying=isPlaying();
+  pause();
   progress.setPointerCapture(e.pointerId);
   seek(point(e));
 };
@@ -380,12 +498,15 @@ progress.onpointerup=progress.onpointercancel=progress.onlostpointercapture=e=>{
   cancelAnimationFrame(scrubFrame);
   if(e.type==='pointerup') seek(point(e));
   tip.hidden=true;
+  progress.blur();
+  wake();
   if(continuePlaying) resume();
 };
 window.addEventListener('keydown',e=>{
-  if(e.target===select || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-  if(e.target===vol && ['ArrowRight','ArrowLeft','Home','End'].includes(e.code)) return;
+  if(e.defaultPrevented || panelOpen() || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   wake();
+  if(e.target===select || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
+  if(e.target===vol && ['ArrowRight','ArrowLeft','Home','End'].includes(e.code)) return;
   switch(e.code) {
     case 'Space': if(!e.repeat) toggle(); break;
     case 'KeyC': if(!e.repeat) toggleCaptions(); break;
@@ -393,17 +514,17 @@ window.addEventListener('keydown',e=>{
     case 'Escape': if(!document.fullscreenElement) displayFull(false); return;
     case 'KeyM': if(!e.repeat) toggleMute(); break;
     case 'ArrowRight': case 'ArrowLeft':
-      seek(media.currentTime+(e.code==='ArrowRight'?1:-1)*(e.shiftKey?10:3)); break;
+      seek(position()+(e.code==='ArrowRight'?1:-1)*(e.shiftKey?10:3)); break;
     case 'Home': seek(0); break;
     case 'End': seek((FRAMES-1)/FPS); break;
     case 'Comma': case 'Period':
-      media.pause();
-      seek((frameAt(media.currentTime)+(e.code==='Period'?1:-1))/FPS); break;
+      pause();
+      seek((Math.floor(frameAt(position())/step())+(e.code==='Period'?1:-1))/display.rate); break;
     default: return;
   }
   e.preventDefault();
 });
-window.addEventListener('resize',()=>drawProgress(media.currentTime));
+window.addEventListener('resize',()=>drawProgress(position()));
 setInterval(async()=>{
   const next=await getStatus().catch(()=>null);
   if(next && (next.stamp!==status.stamp || next.film!==status.film || next.clean!==status.clean)) {
@@ -429,4 +550,6 @@ if(params.has('t')) {
   params.delete('t');
   history.replaceState(null,'',location.pathname+(params.size?'?'+params:''));
 }
+buildSources($('references'));
+bindPanels(isPlaying,pause,resume);
 (window as any).film = film ?? null;

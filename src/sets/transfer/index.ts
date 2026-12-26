@@ -5,6 +5,7 @@ import {at,dot,ink,red,plain,spark,white,Ctx} from '../../art/draw';
 import {airmail} from './airmail';
 import {receipt} from './receipt';
 import {rain} from './rain';
+import {prospectus} from './prospectus';
 import {computerWorld} from './desktop';
 import {detailShot} from './letter';
 import {landingLog} from './landing';
@@ -12,13 +13,13 @@ import type {FrameState,SetInstance} from '../../types';
 const steel='#ccd3d6',slate='#808398',navy='#0b2187',light='#f8fcff',black='#121333';
 const PI=Math.PI;
 function retroClouds(parent:T.Group){
- const uniforms={time:{value:0},night:{value:0},rise:{value:0}};
+ const uniforms={time:{value:0},night:{value:0},rise:{value:0},market:{value:0},sunset:{value:0}};
  const world=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
   uniforms,depthWrite:false,depthTest:false,
   vertexShader:`varying vec2 vUv;
   void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}`,
   fragmentShader:`varying vec2 vUv;
-  uniform float time,night,rise;
+  uniform float time,night,rise,market,sunset;
   float rand(vec2 p){return fract(sin(dot(p,vec2(113.53,89.22)))*45621.655);}
   float wave(vec2 p){return sin(p.x*1.27+p.y*2.4)+cos(p.x*4.3-p.y*.8)*.42+sin(p.y*5.+p.x*7.2)*.26;}
   void main(){
@@ -28,9 +29,12 @@ function retroClouds(parent:T.Group){
    vec3 c=mix(vec3(.095,.828,.77),vec3(.026,.222,.66),h);
    vec3 horizon=mix(vec3(.89,.43,.65),vec3(.085,.047,.36),clamp(h*1.56,0.,1.));
    c=mix(c,horizon,night);
+   c=mix(c,mix(vec3(.08,.59,.89),vec3(.035,.018,.21),h)+vec3(.27,.02,.35)*(.5+.5*sin(p.x*8.+h*4.)),market);
+   c+=vec3(.24,.077,.052)*sunset*(1.-h);
    float k=wave(vec2(p.x*4.+time,st.y*9.5));
-   float d=length(vec2(p.x,p.y-.1+(.75-rise)*.4));
-   float sun=step(d,.168);
+   float drift=smoothstep(.1,1.,sunset);
+   float d=length(vec2(p.x+.298*drift,p.y-.1+(.75-rise)*.4+.075*drift));
+   float sun=step(d,.168-.035*drift);
    // Low resolution star pixels and a violet gradation around the rising disk.
    vec2 grid=st*13.,cell=floor(grid);
    float seed=rand(cell);
@@ -41,6 +45,8 @@ function retroClouds(parent:T.Group){
    c+=vec3(.18,.086,.047)*exp(-5.9*d)*night;
    c=mix(c,vec3(1.,.91,.67),(1.-smoothstep(.12,.47,d))*.39*night);
    if(sun>.5)c=mix(c,mix(vec3(1.,.72,.35),vec3(1.,1.,.89),smoothstep(-.1,.18,p.y)),smoothstep(.22,.51,night));
+   c=mix(c,vec3(.21,.86,1.),market*sun*.68);
+   c=mix(c,vec3(1.,.77,.38),sunset*sun*.65);
    if(k>.97)c=mix(c,mix(vec3(.95,.99,1.),vec3(.91,.64,.94),night),k>1.05?.22:.1);
    for(int i=0;i<3;i++){
     float j=float(i);
@@ -230,13 +236,15 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
  });
  const stock=paper.clone();
  stock.map=stock.emissiveMap=texture(768,c=>stampPage(c,true),960);
- const incoming=mesh(w,sheetBuffer(),stock),outgoing=mesh(w,sheetBuffer(),paper);
+ const incoming=mesh(w,sheetBuffer(),stock),outgoing=mesh(w,sheetBuffer(),prospectus(2));
  const animateRain=rain(s,w,paper);
  function draw(f:FrameState){
   const {beat,kick,high}=f;
   const t=beat-232;
   const escape=smooth(30,34,t);
   sky.time.value=t*.089;sky.night.value=smooth(26,39,t);sky.rise.value=smooth(34,46,t);
+  sky.market.value=smooth(108.22,109.36,f.t)*(1-smooth(111.48,112.82,f.t));
+  sky.sunset.value=smooth(111.67,114.61,f.t);
   const windowMove=handoff.begin(f),opening=windowMove?.opening;
   animateRain(f);
   incoming.visible=t<1.76;outgoing.visible=t>=30;

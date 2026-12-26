@@ -12,7 +12,8 @@ import film from '../src/data/film.json' with {type:'json'};
 import features from '../src/data/features.json' with {type:'json'};
 import score from '../src/data/beat.json' with {type:'json'};
 
-const fps=film.fps,frames=Math.round(fps*features.duration);
+const fps=film.fps,frames=Math.round(fps*features.duration)+film.tailFrames;
+const duration=frames/fps, endClock=new Date(duration*1000).toISOString().slice(14,19);
 const label=f=>'#'+String(f).padStart(5,'0');
 const at=(s,step=0)=>label(Math.floor(s*fps)+step);
 const last=label(frames-1);
@@ -29,10 +30,15 @@ const normal='稳稳地接住你 - MV.mp4',clean='稳稳地接住你 - 无字幕
 const cleanSrc=path.resolve('out/'+clean);
 if(!existsSync(cleanSrc)||!existsSync(path.resolve('out/'+normal))) throw Error('Export both 1080p movies before the player test.');
 for(const file of [path.resolve('out/'+normal),cleanSrc]){
-  const stream=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate,nb_frames','-of','json',file],{encoding:'utf8'})).streams[0];
+  const {streams,format}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
+    'stream=codec_type,avg_frame_rate,nb_frames,duration:format=duration','-of','json',file],{encoding:'utf8'}));
+  const stream=streams.find(s=>s.codec_type==='video'), audio=streams.filter(s=>s.codec_type==='audio');
   const [rate,scale]=stream.avg_frame_rate.split('/').map(Number);
   assert.equal(rate/scale,fps,file+' frame rate');
   assert.equal(Number(stream.nb_frames),frames,file+' frame count');
+  assert.equal(audio.length,1,file+' audio stream count');
+  assert.ok(Math.abs(Number(audio[0].duration)-features.duration)<=.001,file+' mastered audio duration');
+  assert.ok([stream,format].every(s=>Math.abs(Number(s.duration)-duration)<=.001),file+' extended picture duration');
 }
 const link=async(file,to)=>{await unlink(to).catch(err=>{if(err.code!=='ENOENT')throw err});await symlink(file,to)};
 for(const d of ['tools','web','out','.work/live'])await mkdir(dir+'/'+d,{recursive:true});
@@ -103,6 +109,46 @@ const capture=async()=>page.evaluate(()=>{
    return Array.from(c.getImageData(0,0,320,180).data.filter((v,i)=>i%4===1))
 });
 const compare=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+const checkEnd=async(name,props)=>{
+  await expect(name,{...props,frame:last,paused:true,originalPaused:true});
+  // Inspect the displayed frame itself. A correct timestamp can still leave
+  // a stale video image or a blank live canvas after the audio decoder stops.
+  const result=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=1920;canvas.height=1080;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(movie.hidden?stage:movie,0,0,1920,1080);
+    const corner=ctx.getImageData(1520,960,320,64).data;
+    let ink=0,cursor=0;
+    for(let i=0;i<corner.length;i+=4){
+      const x=(i/4)%320,r=corner[i],g=corner[i+1],b=corner[i+2];
+      if(x<292&&r>180&&g>180)ink++;
+      if(x>=297&&r>180&&r-g>65&&r-b>90)cursor++;
+    }
+    return {ink,cursor,center:Math.max(...ctx.getImageData(960,540,1,1).data.slice(0,3)),
+      position:stamp.textContent,total:document.querySelector('.length').textContent.trim(),
+      action:play.getAttribute('aria-label'),progress:progress.getAttribute('aria-valuenow')};
+  });
+  assert.equal(result.position,endClock,name+' position');
+  assert.equal(result.total,'/ '+endClock,name+' total');
+  assert.equal(result.action,'播放',name+' replay');
+  assert.equal(result.progress,'100',name+' progress');
+  assert.ok(result.center<12&&result.ink>600&&result.cursor>=20,name+' signoff '+JSON.stringify(result));
+};
+const playOut=async(name,query,props)=>{
+  await open('?t=270&'+query);
+  await page.evaluate(seconds=>{
+    window.tailReplay=false;
+    audio.addEventListener('playing',()=>{
+      if(!movie.hidden&&movie.currentTime>seconds+.05)window.tailReplay=true;
+    });
+  },features.duration);
+  await key('Space');
+  await page.waitForFunction(end=>document.getElementById('frames').textContent===end&&
+    play.getAttribute('aria-label')==='播放',{},last);
+  await checkEnd(name,props);
+  assert.equal(await page.evaluate(()=>window.tailReplay),false,name+' restarted original audio');
+};
 await size(1366,768);
 await open('2178?t=68.98');
 assert.equal(new URL(page.url()).pathname,'/2178');
@@ -132,8 +178,8 @@ await page.evaluate(()=>{for(let i=0;i<11;i++)cc.click()});
 await wait(150);
 const d=await expect('11 swaps',{...filmOn,paused:false,vol:.37,rate:1.25});
 assert.ok(d.time>=c.time&&d.time<c.time+2,'11 swaps jumped');
-await key('Space');await key('End');await expect('at end',{frame:last,paused:true});await click('cc');
-await expect('swap last frame',{...filmOff,frame:last,paused:true});
+await key('Space');await key('End');await checkEnd('at end',filmOn);await click('cc');
+await checkEnd('swap last frame',filmOff);
 await key('Period');await expect('no overrun',{frame:last});
 await key('Comma');await expect('penultimate',{frame:label(frames-2)});
 await key('Home');await expect('home',{frame:'#00000'});await click('cc');await expect('swap first frame',{...filmOn,frame:'#00000',paused:true});
@@ -150,6 +196,8 @@ await page.select('#chapters',roll);
 await expect('seven strokes lead-in',{frame:label(Math.ceil(score.beats[459]*fps))});
 await page.select('#chapters',String(chapterTimes.at(-1)));
 await expect('last chapter',{frame:label(Math.ceil(score.beats[652]*fps))});
+await playOut('mastered track end','cc=1',filmOn);
+await playOut('original track end','cc=0&original',{...filmOff,audio:'原曲'});
 await open('?t=206.5&cc=0');
 await expect('query clean',{...filmOff,frame:at(206.5),vol:.37});
 await click('cc');await expect('query toggle',{...filmOn,frame:at(206.5),cached:'1'});
@@ -194,7 +242,10 @@ await open('?cc=1&t=206.5&w=960');
 await expect('no exports',{visible:false,frame:at(206.5),dl:'none',isCc:true});
 await key('c');await expect('no exports clean',{visible:false,frame:at(206.5),dl:'none',isCc:false});
 await key('End');await page.waitForFunction(()=>!audio.seeking);
-await expect('live last frame',{frame:last,paused:true});
+await checkEnd('live last frame',{visible:false,isCc:false});
+await key('Comma');await expect('live penultimate',{frame:label(frames-2),paused:true});
+await key('Period');await checkEnd('live final step',{visible:false,isCc:false});
+await playOut('live silent tail','cc=1&live&w=960',{visible:false,isCc:true});
 assert.equal(errors.length,0);
 console.log('OK');
 }finally{

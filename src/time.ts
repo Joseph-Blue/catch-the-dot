@@ -4,8 +4,10 @@ import film from './data/film.json';
 import score from './data/beat.json';
 import libretto from './data/lyrics.json';
 export const FPS=film.fps;
-export const DURATION=feature.duration;
-export const FRAMES=Math.round(DURATION*FPS);
+// The final groove and cursor stay on screen beyond the audio master.
+export const AUDIO_DURATION=feature.duration;
+export const FRAMES=Math.round(AUDIO_DURATION*FPS)+film.tailFrames;
+export const DURATION=FRAMES/FPS;
 export const TAU=Math.PI*2;
 export const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,x));
 export const lerp=(a:number,b:number,x:number)=>a+(b-a)*x;
@@ -42,7 +44,7 @@ export const shots:[number,string][]=[
 export function frameState(t:number,width:number,height:number):FrameState{
  const beat=beatAt(t);
  const index=shots.findLastIndex(([start])=>beat>=start),[first,section]=shots[index];
- const s=index?beatTime(first):0,e=index===shots.length-1?DURATION:beatTime(shots[index+1][0]);
+ const s=index?beatTime(first):0,e=index===shots.length-1?AUDIO_DURATION:beatTime(shots[index+1][0]);
  const sample=clamp(t*feature.hz,0,feature.energy.length-1.001);
  const n=Math.floor(sample);
  const at=(arr:number[])=>lerp(arr[n],arr[n+1],sample-n);

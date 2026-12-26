@@ -100,15 +100,15 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
   if(bank<1){
    // Reveal the compression in profile, then settle onto the rail's axis
    // under acceleration. Rejoin the existing camera before the first bank.
-   const pull=step(b,280,280.71),launch=step(b,281.02,283.91);
-   const side=1-step(b,281.1,282.46),d=.389+(2.93-.53*side)*pull,align=step(b,282.55,283.87);
+   const launch=step(b,281.02,283.91);
+   const side=1-step(b,281.1,282.46),d=.389+(2.93-.53*side),align=step(b,282.55,283.87);
    const tilt=.67+.56*launch;
    const x=(.6*(1-launch)+.13)/3.32,z=cos(tilt),yaw=.77*side;
    // Let the eye catch the ball leaving the spring before tracking it.
    const lag=(.53-.68*plunger(b).charge)*step(b,280.21,280.56)*(1-step(b,281.224,281.72));
    const z0=pos[2]+lag;
    to(1,[pos[0]+(x*cos(yaw)+z*sin(yaw))*d,pos[1]+sin(tilt)*d+2.13*launch,z0+(z*cos(yaw)-x*sin(yaw))*d+1.21*launch],
-       [pos[0]+.197*align,pos[1],z0+(.68*side-.33)*pull+1.469*align],41+(14-6*side)*pull+3*launch,1.12,.53*(1-pull)+.18+push);
+       [pos[0]+.197*align,pos[1],z0+(.68*side-.33)+1.469*align],41+(14-6*side)+3*launch,1.12,.18+push);
   }
   if(bank>0&&drop<1){
    // Hold the table's axis as the ball changes direction on each bumper.

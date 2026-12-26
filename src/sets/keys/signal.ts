@@ -4,15 +4,17 @@ import {arc,lerp,ramp,smooth,TAU} from '../../time';
 import {box,dome,flat,group,mesh,paint,ring,Studio} from '../vinyl/studio';
 
 const {sin,cos,PI}=Math;
-const tones=['#0be5bb','#ffac18','#ac5bff'];
-const lamps=['#7affdf','#ffdd68','#daa5ff'];
+// Echo the three window controls. Soft, unlit enamel takes the same
+// hue as the flash so the eye can anticipate the next landing.
+const tones=['#ff5f57','#ffbd2e','#28c840'];
+const lamps=['#ff8782','#ffe071','#69f689'];
 const padRadius=.641;
 export const jumperRadius=.424;
 
 // A pair of waves passes in front of and behind the first pearl.
 function ripple(root:T.Group){
  const waves=[0,1].map(i=>{
-  const mat=flat(i?'#bcfff2':'#22ffdc');
+  const mat=flat(i?'#fff3d9':'#ffada7');
   mat.transparent=true;mat.depthWrite=false;
   const wave=ring(root,mat,[0,0,0],1,i?.015:.027,88,10);
   wave.rotation.set(.28+.12*i,0,-.1+.06*i);
@@ -52,10 +54,10 @@ function flare(root:T.Group,glint:T.BufferGeometry){
 
 // The third burst is short: the console starts sliding away immediately.
 function shards(root:T.Group){
- const violet=paint('#b869ff',.19,.14),ice=flat('#ffe1ff');
- violet.emissive.set('#bb6cff').multiplyScalar(.71);
+ const green=paint('#54ee73',.19,.14),ice=flat('#deffdf');
+ green.emissive.set('#4eff79').multiplyScalar(.71);
  const chip=new T.OctahedronGeometry(1),pearl=new T.SphereGeometry(1,12,8);
- const bits=Array.from({length:16},(_,i)=>mesh(root,i%2?pearl:chip,i%3?violet:ice));
+ const bits=Array.from({length:16},(_,i)=>mesh(root,i%2?pearl:chip,i%3?green:ice));
  return (age:number)=>bits.forEach((o,i)=>{
   const u=ramp(0,.41,age-.012*(i%3));
   o.visible=u>0&&u<1;
@@ -75,17 +77,18 @@ export function signals(s:Studio,housing:T.Group,idle:T.Material,glint:T.BufferG
  housing.add(bounce);
  const pads=tones.map((tint,i)=>{
   const x=(i-1)*2.18,color=new T.Color(tint),mat=s.ivory.clone();
+  const unlit=color.clone().multiplyScalar(.54).lerp(s.ivory.color,.007);
   const dot=dome(housing,mat,[x,-.528,.42],padRadius,64);
   const lamp=flat(lamps[i]);
   const light=box(housing,idle,[x,-1.516,-.197],[1.25,.077,.086],.035,3);
   const fx=group(housing,x,-.528,.42);
   const play=[ripple,flare,shards][i](fx,glint);
   fx.traverse(o=>{o.castShadow=o.receiveShadow=false});
-  return {dot,color,mat,lamp,light,fx,play};
+  return {dot,color,unlit,mat,lamp,light,fx,play};
  });
  return (b:number,t:number,ball:T.Mesh)=>{
   bounce.visible=false;
-  pads.forEach(({dot,color,mat,lamp,light,fx,play},i)=>{
+  pads.forEach(({dot,color,unlit,mat,lamp,light,fx,play},i)=>{
    const d=b-9-i;
    const load=ramp(-.057,0,d);
    const press=(load+load*load*(1-load))*(1-smooth(.008,.132,d));
@@ -105,7 +108,7 @@ export function signals(s:Studio,housing:T.Group,idle:T.Material,glint:T.BufferG
     ball.position.y=lerp(ball.position.y,top+extent+approach+release,touch);
    }
    const on=smooth(-.045,.008,d),pulse=on*(1-smooth(.074,.39,d));
-   mat.color.lerpColors(s.ivory.color,color,on);
+   mat.color.lerpColors(unlit,color,on);
    mat.emissive.copy(color).multiplyScalar(.044*on+.23*pulse);
    light.material=on?lamp:idle;
    light.scale.x=.16+.84*(1-smooth(.086,.69,Math.abs(d)))+.54*smooth(.086,.69,d);
