@@ -59,6 +59,9 @@ export function rain(s:Studio,w:T.Group,paper:T.Material){
   ball.scale.set(size/.405/Math.sqrt(squash),size/.405*squash,size/.405);
   ball.visible=t>=33&&t<46.25;
   ball.position.set(lerp(x0,x1,q),lerp(y0,y1,q)+arc*[.43,2.23,2.4,.71][which]+size*squash-press,.13+.23*arc);
+  // Take off behind the departing seal and keep the apex below the top
+  // of the shot. Rejoin the original arc well before the first landing.
+  ball.position.y-=2*(1-smooth(33.3,34.38,t));
   const target=pads[Math.min(which,2)],prev=pads[Math.max(0,which-1)];
   const run=smooth(.075,.73,q);
   const arrival=smooth(32.8,35.63,t);

@@ -112,8 +112,10 @@ export function folder(s:Studio,root:T.Group,side:number,level=false) {
   files.name='receiver-pages';
   front.name='receiver-flap';
  }
- return (b:number,p:number,jitter:number)=>{
-  const hit=Math.exp(-frac(b/2)*9);
+ return (b:number,p:number,jitter:number,anticipate=false)=>{
+  // Load the spring over five frames before the next packet arrives.
+  const cycle=frac(b/2);
+  const hit=Math.max(Math.exp(-cycle*9),anticipate?smooth(.89,1,cycle):0);
   front.rotation.x=side*(.03*hit)+.32+.33*p;front.rotation.z=.028*side*hit;
   g.rotation.y=-side*(.18+.055*Math.sin(b*1.57));g.rotation.z=side*(.01+.046*Math.sin(b*1.57));
   if(level)g.rotation.set(0,0,0);
@@ -256,12 +258,20 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   const hold=smooth(21.4,22.05,t)-smooth(28.7,29.5,t);
   const p=lerp(phase,.57+.019*Math.sin(t*13),hold);
 
-  a(t,1-p,high);b(t,p,high);
+  // Pages repeat every two beats. Give the hinged covers time to trade
+  // places across the loop instead of snapping shut in a single frame.
+  const turn=t-2*Math.round(t/2);
+  const reset=(t>1&&t<10.5)||t>29.5;
+  const hinge=reset?p+((turn<0?0:1)-smooth(-.22,.22,turn)):p;
+  a(t,1-hinge,high,!windowMove);b(t,hinge,high,!windowMove);
   desk.visible=t<34.01;
   if(desk.visible)view(f);
   for(let j=0;j<files.length;j++){
-   const g=files[j],q=p-j*.043*(1-hold);
-   g.visible=q>.001&&q<1&&(!hold||!j);
+   // Let trailing pages reach the receiver before reusing them. After
+   // the glider ride only Dot's letter remains, completing at 100%.
+   const g=files[j],lag=p-j*.043;
+   const q=lag<0&&t>1&&t<10.8?1+lag:lag;
+   g.visible=q>.001&&q<1&&(!j||t<12.5)&&t<30;
    if(!g.visible)continue;
    const h=4*q*(1-q);
    const x=lerp(-3.55,3.55,q),y=.62+(1.175-drop)*h-.062*j;
@@ -284,9 +294,10 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   if(t>4&&t<11.62){
    const hop=arc(frac((t+.5)/2)),spring=smooth(4.08,4.54,t)*(1-smooth(10.06,10.75,t));
    const lip=1.279-.037*smooth(5.5,7.5,t)+.013*smooth(7.5,9.5,t);
-   ruby.position.y=lerp(ruby.position.y,lip+.25*hop,spring);
+   const emerge=1-smooth(4,4.23,t);
+   ruby.position.y=lerp(ruby.position.y,lip+.25*hop,spring)-.16*emerge;
    ruby.position.z+=.14*(1-smooth(4.15,4.5,t))+spring*(.08+.21*smooth(0,.48,hop))
-     +.25*smooth(10.28,10.91,t)*(1-smooth(11.23,11.62,t));
+     +.25*smooth(10.28,10.91,t)*(1-smooth(11.23,11.62,t))-.23*emerge;
   }
   // Give the sheet room to turn edge-on, before the ball drops into the receiving folder.
   ruby.position.y+=.26*smooth(28.69,28.98,t)*(1-smooth(29.12,29.35,t))

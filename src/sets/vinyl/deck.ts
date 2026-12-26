@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {FrameState} from '../../types';
 import lyrics from '../../data/lyrics.json';
 import {glints} from './accents';
+import {boothIn} from './relay';
 import {makeReply} from './reply';
 import {Studio,type XYZ,PI,TAU,abs,cos,sin,exp,pow,frac,seed,range,smooth,ease,mix,lerp3,ink,red,milk,group,mesh,box,cylinder,circle,dome,ring,tube,turn,paint,print,flat,texture,paper,annulus,text,weld} from './studio';
 
@@ -251,9 +252,16 @@ function listeningRoom(s:Studio,base:T.Group){
   // Backlit alcoves and irregularly packed spines run around the room.
   for(let k=0;k<4;k++){
     const bay=group(room);bay.rotation.y=k*PI/2;
-    mesh(bay,new T.PlaneGeometry(31,24),wall,0,11.96,-15);
+    mesh(bay,new T.PlaneGeometry(31,10.4),wall,0,5.16,-15);
+    // The store marquee comes into view as the camera descends from the skyline.
+    box(bay,walnut,[0,10.21,-14.25],[30,.74,1.5],.05,1);
+    for(const y of [9.92,10.5])box(bay,rim,[0,y,-13.475],[29.8,.09,.15],.025,1);
+    for(let j=-23;j<=23;j++){
+      const bulb=dome(bay,j%3?lamp:s.lacquer,[j*.58,10.214,-13.48],.115,10);
+      bulb.scale.z=.61;
+    }
     for(let i=-16;i<=16;i++){
-      box(bay,walnut,[i*.9,6.9,-14.8],[.11,14,.18],0);
+      box(bay,walnut,[i*.9,4.95,-14.8],[.11,10,.18],0);
     }
     for(const h of [0,4.6]){
       box(bay,walnut,[0,h+4.4,-13.2],[27, .32,3.5],.05,1);
@@ -332,7 +340,8 @@ function listeningRoom(s:Studio,base:T.Group){
   }
   weld(room);
   room.traverse(o=>{o.castShadow=false;});
-  return (pulse:number)=>{
+  return (pulse:number,rise:number)=>{
+    stage.position.y=-1.615-7.5*rise;
     for(const driver of woofers)driver.scale.y=1+.23*pulse;
   };
 }
@@ -387,7 +396,7 @@ export function makeDeck(s:Studio,crystal?:T.Group){
     const end=shot==='sleep';
     const scratch=f.section==='scratch';
     const freeze=end?smooth(range(b,654,660)):0;
-    speakers(pulse*(1-freeze));
+    speakers(pulse*(1-freeze),shot==='cue'?1-smooth(range(b,boothIn,160.65)):0);
     // The platter actually reverses on each "没", then catches up between samples.
     let theta=0,slip=0;
     for(let i=0;i<chops.length;i++){
@@ -405,8 +414,20 @@ export function makeDeck(s:Studio,crystal?:T.Group){
     grooves.echo.value=end?range(b,654,658)*5.1:0;
     const a=2.28+sin(b*.858)*.91;
     let pos:XYZ=[2.15*cos(a),.365+tw*(.68+.14*sin(b*.5)),2.15*sin(a)];
+    // Track around the front groove, reversing a little on each scratch.
+    // Share the timing of the camera dip with the height of the bounce.
+    const drop=smooth(range(b,164,169.48));
+    const rise=smooth(range(b,170.1,174.63));
+    const dip=drop*(1-rise);
     if(scratch){
       pos=[-1.94+.57*sin(b*2.1),.374+tw*.63,1.25*cos(.75*b)+.63];
+      if(b>164&&b<174.63){
+        const visit=smooth(range(b,164,165.65))*(1-smooth(range(b,172.6,174.63)));
+        const sweep=smooth(range(b,165,169.58))*(1-smooth(range(b,170,174.23)));
+        const arc=PI-2.125*sweep+theta*.067;
+        const radius=1.79+.106*cos((b-165)*PI);
+        pos=lerp3(pos,[radius*cos(arc),.374+tw*(.63-.214*dip),radius*sin(arc)],visit);
+      }
     }
     let yaw=.04*sin(b*.38);
     if(scratch)yaw=.093*sin(.76*b)+theta*.011;
@@ -422,7 +443,10 @@ export function makeDeck(s:Studio,crystal?:T.Group){
       pitch=.002-.163*lifted-.007*smooth(range(b,656.65,657.3));
     }
     dot.position.set(...pos);
-    const squash=(end?exp(-abs(b-654)*9)+.38*exp(-abs(b-655)*12):pulse)*.17;
+    // Ease into the squash over the last tenth of a beat in close-up.
+    const onCue=shot==='cue'?1-smooth(range(abs(b-161),0,.157)):0;
+    const contact=mix(mix(pulse,Math.max(pulse,smooth(range(phase,.90,1))),dip),onCue,smooth(range(.38-abs(b-161),0,.22)));
+    const squash=(end?exp(-abs(b-654)*9)+.38*exp(-abs(b-655)*12):contact)*.17;
     dot.scale.set(1+squash*.5,1-squash,1+squash*.5);
     dot.position.y-=.31*squash;
     grooves.ball.value.copy(dot.position);
@@ -441,34 +465,34 @@ export function makeDeck(s:Studio,crystal?:T.Group){
     wave.position.set(end?0:pos[0],.028,end?0:pos[2]);
     wave.scale.setScalar((end?3.391:1.13)*ease(waveP)+.127);
     waveM.opacity=end?(1-waveP)*.78:(1-smooth(range(phase,0,.57)))*.73;
+    const top:XYZ=[-2.6,9.67,4.4],pivot:XYZ=[.32,0,.02];
     if(shot==='cue'){
-      // Finish the pullback on the scratch camera's first pose.
-      const join=smooth(range(b,163,164));
-      const eye=lerp3([-3.62,1.05,3.68],[-.93,5.76,4.12],ease(u));
-      const target:XYZ=[-.35,0,.57],next:XYZ=[.32,0,.02];
-      s.aim(lerp3(eye,[-2.6,9.67,4.4],join),lerp3(target,next,join),
-        mix(52-7*u,46.3,join),mix(.44-.64*u,.12+.167*theta,join),
-        mix(1.41,.75,join),mix(.064,.09+f.kick*.18,join),lerp3(lerp3(pos,target,ease(u)),next,join));
+      // One uninterrupted pullback from the first landing to the wide shot.
+      const join=smooth(u), lift=u+u*u*(1-u);
+      const target=lerp3([-.35,0,.57],pivot,join);
+      s.aim(lerp3([-3.62,1.05,3.68],top,lift),target,
+        mix(52,47,join),mix(.44,.12,join),mix(1.41,.75,join),
+        mix(.064,.09+f.kick*.18,join),lerp3(pos,target,ease(u)));
+    }else if(shot==='stylus'&&b>=180){
+      const dir=1-u;
+      s.aim(lerp3([-.913,1.13,3.4],[3.84,.84,3.03],smooth(dir)),
+        [1.95,.25,1.03],35+4*cos(dir*TAU),-.24+.44*dir,2.46,.08);
     }else if(shot==='scratch'||shot==='stylus'){
-      // Drop to the groove, then lift with the red ball on the next scratch.
-      // Keep the second, reverse pass over the cartridge at its original height.
-      const back=b>=170;
-      const wide=smooth(back?range(b,172,176):range(b,164,168));
-      const high=back?lerp3([3.57,5.31,2.24],[-2.27,8.224,1.41],wide)
-        :lerp3([-2.6,9.67,4.4],[1.15,6.27,1.99],wide);
-      const dir=b>=180?1-u:range(b,168,172);
-      const low=lerp3([-.913,1.13,3.4],[3.84,.84,3.03],smooth(dir));
-      const dip=b>=180?1:smooth(range(b,167.01,168.96))*(1-smooth(range(b,171.25,173.18)));
-      // Give the two upward bounces some headroom during the pullback.
-      const lift=smooth(range(b,170.76,171.45))*(1-smooth(range(b,172.41,173.14)))*(1-.46*dip**3);
-      const target=lerp3([.32,0,.02],[1.95,.25,1.03],dip);
-      const eye=lerp3(high,low,dip);
-      // Lead the descending arm slightly so the cartridge holds its screen position.
-      const lead=back?0:4*dip*(1-dip);
-      target[0]+=.53*lead-.31*lift;
-      target[1]+=.23*lift+.13*lead;
-      target[2]-=.2*lift;
-      const fov=mix(47-.7*pulse,35+4*cos(dir*TAU),dip)+5.7*lift,roll=mix(.12+.167*theta,-.24+.44*dir,dip);
+      // Keep both subjects in shot until the camera dives into the needle.
+      const exit=smooth(range(b,173.2,174.63));
+      const wide=lerp3([3.57,5.31,2.24],[-2.27,8.224,1.41],smooth(range(b,172,176)));
+      const glide=smooth(range(b,166.37,172.8));
+      const mid=lerp3([-.49,1.21,4.83],[2.49,1.35,4.41],glide);
+      const dolly=lerp3(lerp3(top,mid,drop),[-.77,7.5,2.4],rise);
+      const eye=lerp3(dolly,wide,exit);
+      const target=lerp3(pivot,[1.53,.407,1.35],dip);
+      // Lead the recoil above the next line of type.
+      const follow=smooth(range(b,169.81,171.12))*(1-smooth(range(b,172.53,173.98)));
+      target[0]-=.45*follow;
+      target[1]-=.218*follow;
+      target[2]+=.39*follow;
+      const fov=mix(47-.7*pulse*exit,39,dip);
+      const roll=mix(.12+theta*(.025+.142*smooth(range(b,174.24,174.63))),-.072,dip);
       if(b>174.63&&b<grooveEntry.beat){
         // Swing down beside the cartridge before magnifying the groove. Log
         // distance keeps the rate of enlargement finite right up to the tip.
@@ -504,12 +528,12 @@ export function makeDeck(s:Studio,crystal?:T.Group){
       s.aim(lerp3([-4.1,.954,3.64],[-3.61,1.844,-3.126],smooth(u)),[-1.84,.25,.58],49,-.134+.39*u,1.44);
     }else{
       // Match the landing on the first snare at beat 192.
-      const handoff=smooth(range(b,190.53,191.97));
+      const handoff=smooth(range(b,189.39,191.97));
       // Advance both ends of the view axis towards the ball by the same
       // fraction. Its screen path stays put as it grows to the first drum.
-      const approach=1-exp(-.88*smooth(range(b,190.84,192)));
+      const approach=1-exp(-.88*smooth(range(b,189.76,192)));
       s.aim(lerp3([-4.17+u*5,9.366,4.751],pos,approach),lerp3([-.934*handoff,0,1.18*handoff],pos,approach),49,-.275+u*.43,1.05,.29*pulse);
     }
   }
-  return {base,draw};
+  return {base,draw,dot};
 }

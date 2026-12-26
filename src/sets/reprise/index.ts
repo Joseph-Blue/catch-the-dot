@@ -1,4 +1,4 @@
-import {postage} from '../postage';
+import {orbitalMail} from '../postage';
 import * as T from 'three';
 import {Studio,PI,cos,sin,dome,mesh,group,paint} from '../vinyl/studio';
 import {glints} from '../vinyl/accents';
@@ -21,8 +21,7 @@ function letterStorm(s:Studio) {
   const white=paint('#fff9e9',.79),pale=paint('#ffde93',.73);
   white.side=pale.side=T.DoubleSide;
   const sheets=Array.from({length:31},(_,j)=>mesh(s.world,page,j%4===1?pale:white));
-  const seal=postage(400),mat=seal.material;mat.side=T.DoubleSide;
-  const hero=mesh(s.world,page,mat);hero.castShadow=false;
+  const hero=orbitalMail(s,s.world);
   return (b:number)=>{
     for(const [j,o] of sheets.entries()){
       const q=ramp(396.8+2.43*hash(j),399.08+hash(54+j)*2.6,b);
@@ -34,14 +33,7 @@ function letterStorm(s:Studio) {
       o.scale.setScalar(.16+q*.77);
       o.rotation.set(q*5+j*9.1,3.4*q-2.3,j+4*q);
     }
-    const k=ramp(398.65,399.93,b);
-    hero.visible=k>.001;
-    if(hero.visible){
-      seal.update(b);
-      hero.position.set(2.26*arc(k),-5.93*(1-k)**1.9,14.82+4.58*k);
-      hero.scale.setScalar(.05+4*k*k);
-      hero.rotation.set(2.62*(1-k),1.71*(1-k),-.94+1.13*k);
-    }
+    hero(b);
   };
 }
 
@@ -65,7 +57,6 @@ export function createReprise(renderer:T.WebGLRenderer){
     const base=-.21*land-.28*arc(ramp(364.8,366.2,b));
     stage(b,base-lift*15);
     const signRoot=marquee(t,b);
-    letters(b);
     rocket.fire(b,thrust);
     ball.position.set(0,2.6+(1-ramp(360,361.83,b)**1.42)*1.43+.25*(1-ramp(360,360.5,b))**2,0);
     ball.scale.set(1+.09*land,1-.17*land,1+.09*land);
@@ -177,6 +168,7 @@ export function createReprise(renderer:T.WebGLRenderer){
       s.uniforms.focal.value=lerp(s.uniforms.focal.value,depth,.92*gaze);
     }
     kickCamera(s,t);
+    letters(b);
     planet(b);
     clouds(b);
     if(signRoot.visible)signRoot.updateMatrix();

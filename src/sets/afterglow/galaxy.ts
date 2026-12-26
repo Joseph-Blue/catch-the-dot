@@ -97,6 +97,8 @@ void main(){
     strength*=smoothstep(.48,1.2,length(q));
     strength*=smoothstep(.8,3.,length(cameraPosition-q));
   }
+  // Pinch the inbound light trails into the pilot before the ring opens.
+  strength*=smoothstep(0.,.12,abs(x));
   vec4 loc=viewMatrix*vec4(q,1.);
   size*=viewSize.y/720.;
   size*=clamp(11./max(.3,-loc.z),.56,2.74);

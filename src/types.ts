@@ -17,7 +17,7 @@ export interface FrameState {
   height: number;
 }
 // Live view behind the moving stage, with the soloist's position in NDC.
-export type Orchestra = {image:THREE.Texture; x:number; y:number; rx:number; ry:number};
+export type Orchestra = {image:THREE.Texture; rotation:THREE.Quaternion; x:number; y:number; rx:number; ry:number};
 export type SetInstance = {
   overlay?:(ctx:CanvasRenderingContext2D,state:FrameState)=>void;
   orchestra?:(state:FrameState)=>Orchestra;

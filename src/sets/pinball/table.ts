@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {FrameState} from '../../types';
-import {Studio,XYZ,sin,cos,PI,mix,group,box,cylinder,ring,flat,dome,weld,milk,yellow} from '../vinyl/studio';
+import {Studio,XYZ,sin,cos,PI,mix,lerp3,group,box,cylinder,ring,flat,dome,weld,milk,yellow} from '../vinyl/studio';
 import {R,HIT,cyan,Finishes,impact,step,Node,spotlight} from './shared';
 import {Aevents} from './mission';
 import {climb,makeFlyover} from './flyover';
@@ -73,11 +73,10 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
   dome(g,lights[j%8],[x,.084,z],.089,12);
  }
  weld(g);
- const eye=(q:XYZ,r:XYZ,zoom:number,spin:number,blur:number,shove:number,qfocus?:XYZ)=>s.aim(q,r,zoom,spin,blur,shove,qfocus);
+
  function draw(f:FrameState,pos:XYZ){
   const b=f.beat,h=impact(b,Aevents),push=h*.116+f.kick*.017;
-  // Keep the right of the frame free for the flight computer. The offset
-  // ramps through the insert and exit shots, preserving eyelines at each cut.
+  // Ease left to keep the right of the frame clear for the flight computer.
   const shift=185*step(b,282.46,283.82)*(1-step(b,303.13,303.93));
   s.camera.setViewOffset(1920,1080,shift,0,1920,1080);
   gate.scale.y=1;
@@ -87,7 +86,18 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
   lights.forEach((mat,i)=>mat.color.set(i>=4?'#96fff4':'#ffce78').multiplyScalar(.44+.91*((.5+.5*cos((i+b*3)*PI/4))**4)+.13*f.kick));
   spotlight(s,0,0,0,9.3);
   arcade(b);
-  if(b<283.91){
+  // One continuous dolly over the table. The joins straddle the bank and
+  // paddle strokes so the ball remains in motion as the camera changes size.
+  type Rig=[eye:XYZ,aim:XYZ,fov:number,blur:number,rush:number];
+  const bank=step(b,283.17,284.62),drop=step(b,292.69,294.34);
+  const lift=step(b,295.17,296.68),chase=step(b,HIT[0][3],303.32);
+  let rig:Rig|undefined;
+  function to(q:number,eye:XYZ,aim:XYZ,fov:number,blur:number,rush:number){
+   if(!rig||q===1){rig=[eye,aim,fov,blur,rush];return}
+   const [p,a,z,h,r]=rig;
+   rig=[lerp3(p,eye,q),lerp3(a,aim,q),mix(z,fov,q),mix(h,blur,q),mix(r,rush,q)];
+  }
+  if(bank<1){
    // Reveal the compression in profile, then settle onto the rail's axis
    // under acceleration. Rejoin the existing camera before the first bank.
    const pull=step(b,280,280.71),launch=step(b,281.02,283.91);
@@ -97,29 +107,34 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
    // Let the eye catch the ball leaving the spring before tracking it.
    const lag=(.53-.68*plunger(b).charge)*step(b,280.21,280.56)*(1-step(b,281.224,281.72));
    const z0=pos[2]+lag;
-   eye([pos[0]+(x*cos(yaw)+z*sin(yaw))*d,pos[1]+sin(tilt)*d+2.13*launch,z0+(z*cos(yaw)-x*sin(yaw))*d+1.21*launch],
-       [pos[0]+.197*align,pos[1],z0+(.68*side-.33)*pull+1.469*align],41+(14-6*side)*pull+3*launch,0,1.12,.53*(1-pull)+.18+push,pos);
-  }else if(b<293.65){
+   to(1,[pos[0]+(x*cos(yaw)+z*sin(yaw))*d,pos[1]+sin(tilt)*d+2.13*launch,z0+(z*cos(yaw)-x*sin(yaw))*d+1.21*launch],
+       [pos[0]+.197*align,pos[1],z0+(.68*side-.33)*pull+1.469*align],41+(14-6*side)*pull+3*launch,1.12,.53*(1-pull)+.18+push);
+  }
+  if(bank>0&&drop<1){
    // Hold the table's axis as the ball changes direction on each bumper.
    const drift=step(b,283.91,293.65),down=step(b,283.91,286.4),trim=step(b,290.8,292.65);
    const z=-1.81+2.89*down-.74*trim,align=1-step(b,283.91,285.2);
-   eye([-1.7+1.42*drift,11.9-1.08*drift,z+7.9-3.53*drift],[.261*align,.24,z-1.176*align],49,0,.56,.04+push,pos);
-  }else if(b<295.55){
+   to(bank,[-1.7+1.42*drift,11.9-1.08*drift,z+7.9-3.53*drift],[.261*align,.24,z-1.176*align],49,.56,.04+push);
+  }
+  if(drop>0&&lift<1){
    const u=step(b,293.65,295.55);
-   // Match the ball's screen position across both cuts, retaining the
-   // original eyeline at the left flipper's stroke on 294.5.
+   // Get down to the glass just before the left flipper saves the ball.
    const entry=1-step(b,293.57,294.5),exit=step(b,294.6,295.71);
    const aim:XYZ=[-.26*entry+.39*exit,.29+1.74*entry+.94*exit,3.47+.29*u];
-   eye([.43,3.84-.94*u,8.19],aim,49,0,.93,.087+push,pos);
-  }else if(b<303.04){
+   to(drop,[.43,3.84-.94*u,8.19],aim,49,.93,.087+push);
+  }
+  if(lift>0&&chase<1){
    // The entire four-hit sequence stays in frame, clear of the caption bar.
    const u=step(b,295.55,297.13),v=step(b,297.15,303.04);
    const z=1.87-2.32*u-.13*v,align=step(b,302.42,303.04);
-   eye([0,11.13-1.13*u-.75*v,z+3.7-1.44*v],[.373*align,.23,z-1.249*align],49,0,.48,.034+push,pos);
-  }else{
-   const u=step(b,303.04,304),align=1-step(b,303.09,303.8);
-   eye([pos[0],pos[1]+2.41-1.11*u,pos[2]+3.13-.9*u],[pos[0]-.087*align,pos[1]+.17,pos[2]-.057+.919*align],58,0,1.05,.16+u*.21,pos)
+   to(lift,[0,11.13-1.13*u-.75*v,z+3.7-1.44*v],[.373*align,.23,z-1.249*align],49,.48,.034+push);
   }
+  if(chase>0){
+   const u=step(b,303.04,304),align=1-step(b,303.09,303.8);
+   to(chase,[pos[0],pos[1]+2.41-1.11*u,pos[2]+3.13-.9*u],[pos[0]-.087*align,pos[1]+.17,pos[2]-.057+.919*align],58,1.05,.16+u*.21);
+  }
+  const [eye,aim,fov,blur,rush]=rig!;
+  s.aim(eye,aim,fov,0,blur,rush,pos);
  }
  return {base,draw,exit}
 }

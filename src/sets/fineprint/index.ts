@@ -37,6 +37,7 @@ export const createFineprint:SetFactory=renderer=>{
      const b=f.beat;
      front.clear();
      sets.stamp.ball.renderOrder=0;
+     sets.accordion.ball.renderOrder=0;
      const active=b<404 ? sets.wheels :
                   b<408 ? sets.stamp :
                   b<416 ? sets.line :
@@ -60,6 +61,25 @@ export const createFineprint:SetFactory=renderer=>{
        sets.stamp.draw(f);
        sets.stamp.ball.renderOrder=6;
        front.drop(sets.stamp.ball,from,q);
+     }else if(b>415.24&&b<416){
+       const q=ramp(415.24,416,b);
+       sets.line.draw(f,q);
+       const from=front.capture(f,sets.line.ball,sets.line.peel);
+       sets.line.base.visible=false;
+       sets.accordion.base.visible=true;
+       sets.accordion.draw(f);
+       sets.accordion.ball.renderOrder=6;
+       front.drop(sets.accordion.ball,from,q);
+     }else if(b>431.48&&b<432.22){
+       sets.eject.base.visible=false;
+       sets.line.base.visible=true;
+       sets.line.draw(f);
+       const from=front.capture(f,sets.line.ball);
+       sets.line.base.visible=false;
+       sets.eject.base.visible=true;
+       sets.eject.draw(f);
+       if(b<432)front.drop(sets.eject.ball,from,ramp(431.48,432,b),true);
+       front.close(sets.eject.axles,b-432);
      }else active.draw(f);
      handoff(s,b);
      sets.line.ball.renderOrder=feeding?6:0;

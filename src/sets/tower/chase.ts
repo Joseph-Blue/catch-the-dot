@@ -54,6 +54,7 @@ export function chase(s:Studio,m:Paints){
  rails.quaternion.copy(heading);
  const fromTrack=(pos:XYZ)=>V(...pos).applyQuaternion(heading).add(station);
  const anchors=[new T.Vector3(),new T.Vector3()];
+ const releaseHeight=1.497;
  function animate(b:number,ball:T.Mesh){
    ball.scale.setScalar(1);
    ball.quaternion.identity();
@@ -77,13 +78,18 @@ export function chase(s:Studio,m:Paints){
     const release=(a:number)=>.69*(u(a-.26,a)-u(a+.28,a+.61));
     const reachLeft=.69*(1-u(150.53,150.79))+release(152.16);
     const reachRight=.69*(u(153.1,153.38)-u(153.62,153.88))+release(158.41);
-    left.draw(lerp(-1.29*q1,3.87,u(154.7,157.56)),1.03-.74*p1+.96*(1-u(150.62,152.16)),q1,0,0,0,reachLeft);
-    right.draw(lerp(-1.19*q2,-1.72,ready),lerp(.834-.59*p2,1.486,ready)+4.5*u(158.36,159.21),q2*(1-ready),0,0,0,reachRight);
+    // Load the first hook and let the second give under the catch.
+    const give=(at:number)=>1.25*(b-at)*Math.max(0,1-((b-at)/.36)**2)**3;
+    const hoist=lerp(releaseHeight,5.986,u(158.41,159.82));
+    left.draw(lerp(-1.29*q1,3.87,u(154.7,157.56)),1.03-.74*p1+.96*(1-u(150.62,152.16))+give(152.16),q1,0,0,0,reachLeft);
+    right.draw(lerp(-1.19*q2,-1.72,ready),lerp(.834-.59*p2,hoist,ready)-give(153.62),q2*(1-ready),0,0,0,reachRight);
     left.hold.getWorldPosition(anchors[0]).z+=reachLeft;
     right.hold.getWorldPosition(anchors[1]).z+=reachRight;
    }
    if(dock<1){
-    const q=p(140.63,150.65);
+    // Decelerate the rail camera before it hands off to the crane.
+    const coast=(end:number,span=.25)=>b<=end-span?b:b>=end+span?end:end-(end+span-b)**2/(4*span);
+    const q=ramp(140.63,150.65,coast(150.65));
     ball.position.set(...point(q));
     const tangent=V(...point(q+.003)).sub(V(...point(q))).normalize();
     const side=V(0,1,0).cross(tangent).normalize();
@@ -102,7 +108,7 @@ export function chase(s:Studio,m:Paints){
     if(swing>0){
      // Stay on one side of the rails. Average the track either side of the
      // carriage so the camera does not inherit the ball's bounce or yaw.
-     const w=p(143.78,150.62);
+     const w=ramp(143.78,150.62,coast(150.62));
      const pathCenter=V(...point(q-.075)).lerp(V(...point(q+.075)),.5).lerp(V(...point(q)),.31);
      const settle=u(143.78,145.61);
      pathCenter.lerp(ball.position,1-settle);
@@ -157,7 +163,8 @@ export function chase(s:Studio,m:Paints){
    if(dock>0){
     const railEye=eye,railTarget=target;
     if(b>=150.62){
-     const transfer=p(152.16,153.62);
+     // Match both hooks' velocities while keeping the apex on its beat.
+     const transfer=u(152.16,153.62);
      ball.position.copy(anchors[0]).lerp(anchors[1],transfer);
      ball.position.y+=2.88*4*transfer*(1-transfer);
      ball.position.z+=.465*arc(transfer);
@@ -175,8 +182,11 @@ export function chase(s:Studio,m:Paints){
      }
      fov=lerp(46,43.5,close);blur=1.39+.79*close;
     }else{
-     const d=p(158.41,161),kickoff=u(158.41,159.25);
-     const initial=V(.68,1.497,-.2);
+     // Ease out of the close-up, rejoining the original arc and framing
+     // well before the next shot's record cue.
+     const t=p(158.41,161),d=t*(1-(1-ramp(0,.51,t))**2);
+     const kickoff=u(158.41,160.24);
+     const initial=V(.68,releaseHeight,-.2);
      const vFov=43.5;
      const focal=540/Math.tan(vFov*PI/360);
      const zDist=.351*focal/145*1.032;
@@ -185,7 +195,7 @@ export function chase(s:Studio,m:Paints){
      ball.position.y+=1.996*4*d*(1-d);
      eye=[.647*(1-kickoff),2.41-1.27*kickoff,3.2+3.8*kickoff];
      target=[.47*(1-kickoff),1.14+.6*(1-kickoff)+1.857*arc(d),0];
-     roll=-.04*arc(d);fov=vFov;blur=2.18;rush=.212*arc(d)
+     roll=-.04*arc(d);fov=vFov;blur=2.18;rush=.069*(1-kickoff)+.212*arc(d)
     }
    }
    s.aim(eye,target,fov,roll,blur,rush,ball.position.toArray() as XYZ);

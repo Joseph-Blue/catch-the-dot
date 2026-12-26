@@ -187,7 +187,7 @@ function soundBars(s:Studio,root:T.Group){
   };
 }
 
-function swarf(root:T.Group){
+function swarf(root:T.Group,dot:T.Mesh){
   const bits=new T.InstancedMesh(new T.OctahedronGeometry(1,0),flat('#ffffff'),167);
   bits.frustumCulled=false;
   root.add(bits);
@@ -200,6 +200,20 @@ function swarf(root:T.Group){
     c.fillStyle=glow;c.fillRect(0,0,1000,1000);
   })}));
   root.add(flare);
+  // A lens flare can spread across the lacquer, but it dies away when
+  // the marble crosses the source. Compare both on the marble's eye plane.
+  const tip=V(0,0,0),center=V(0,0,0);
+  flare.onBeforeRender=(_renderer,_scene,camera)=>{
+    flare.material.opacity=1;
+    if(!dot.visible||!dot.parent?.visible)return;
+    tip.setFromMatrixPosition(flare.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    center.setFromMatrixPosition(dot.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    if(tip.z<center.z&&center.z<-.448){
+      const scale=center.z/tip.z;
+      const distance=Math.hypot(tip.x*scale-center.x,tip.y*scale-center.y);
+      flare.material.opacity=1-smooth(.448,1.2,-center.z)*(1-smooth(.29,.88,distance));
+    }
+  };
   return (b:number,hit:number)=>{
     flare.position.set(.1*sin(b*3.43),.11,0);
     const glow=smooth(176.05,176.46,b);
@@ -243,9 +257,9 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
   const crystal=group(s.world);
   const deck=makeDeck(s,crystal);
   const root=group(s.world);
-  const base=lacquer(root),needle=makeNeedle(s,crystal),bars=soundBars(s,root),chips=swarf(crystal);
+  const base=lacquer(root),needle=makeNeedle(s,crystal),bars=soundBars(s,root);
   const dot=dome(root,s.dotPaint,[0,0,0],.448,56);
-  const streak=tail(root);
+  const streak=tail(root),chips=swarf(crystal,dot);
   const sky=new T.Color('#273bff'),day=new T.Color('#fff4d6');
   const groundGlow=new T.PointLight('#ffbe41',.29,2.6);
   groundGlow.position.set(0,.28,.162);
@@ -261,7 +275,13 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
     let hit=.34*exp(-5*frac(b)),scratch=0;
     for(const t of cues){
       const delta=f.t-t;
-      if(delta<0||delta>.48)continue;
+      // The bars travel up over the last four frames before the vocal.
+      // Keep the scratch on the consonant and leave the outgoing macro untouched.
+      if(delta<0){
+        if(t<lyrics[23].s)hit=Math.max(hit,smooth(-.067,0,delta));
+        continue;
+      }
+      if(delta>.48)continue;
       hit=Math.max(hit,exp(-9*delta));
       scratch+=sin(delta*26)*exp(-6*delta);
     }

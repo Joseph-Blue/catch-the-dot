@@ -26,7 +26,19 @@ function curtain(g:T.Group,warm:boolean){
 
 export function opera(s:Studio,base:T.Group,warm:boolean){
   const root=group(base),decor=group(root);
-  curtain(root,warm);
+  const drape=group(root);
+  curtain(drape,warm);
+  // The fly rail and its practical bulbs are only seen on the ascent
+  // from the last snare into the bell.
+  const rail=group(drape);
+  const velvet=new T.MeshBasicMaterial({color:'#112054',side:T.DoubleSide});
+  mesh(rail,new T.CylinderGeometry(15.46,15.46,.72,168,1,true),velvet,0,13.65,0);
+  for(const y of [13.31,14])ring(rail,s.gold,[0,y,0],15.45,.087,168,8);
+  for(let i=0;i<100;i++){
+    const a=i*TAU/100;
+    dome(rail,i%5===0?s.canary:s.bright,[15.38*sin(a),13.65,15.38*cos(a)],.139,10);
+  }
+  weld(rail);
   const rim=warm?8.17:6.35, y=warm?-1.14:-3.41;
   const enamel=paint(warm?'#711634':'#144488',.54,.15);
   const floor=paint(warm?'#c22e2f':'#0b8ea7',.57,.08);
@@ -108,7 +120,8 @@ export function opera(s:Studio,base:T.Group,warm:boolean){
     return {head,flare,a};
   });
   root.traverse(obj=>{obj.castShadow=false;obj.receiveShadow=false});
-  return (beat:number)=>{
+  return (beat:number,drop=0)=>{
+    drape.position.y=-drop;rail.visible=drop>0;
     lamps.forEach(({head,flare,a},i)=>{
       head.rotation.x=-.27;
       head.rotation.z=.36*sin(.493*beat+2*a)+(i%2===0?.17:-.17);

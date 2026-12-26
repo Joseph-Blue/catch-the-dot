@@ -3,6 +3,8 @@ import type {FrameState,SetInstance} from '../../types';
 import {smooth,lerp,frac,ramp,arc} from '../../time';
 import {Studio,XYZ,PI,TAU,sin,cos,exp,seed,group,mesh,box,dome,ring,cylinder,turn,tube,weld,paint,flat,V} from '../vinyl/studio';
 import {glints,backdrop} from '../vinyl/accents';
+import {carryDot,orchestraView} from '../vinyl/change';
+import {drawRelay,hornIn} from '../vinyl/relay';
 import {makeDrums} from '../vinyl/drums';
 
 // Track units are beats. The eye, the machine and the ball share one physical
@@ -281,10 +283,25 @@ export function createTurbine(renderer:T.WebGLRenderer):SetInstance{
   const tail=Array.from({length:12},(_,j)=>dome(machine,j%2?s.canary:s.bright,[0,0,0],.057,14));
   const burst=celebration(s,s.world);
   const landing=makeDrums(s);
-  const drumDot=landing.base.children.find(o=>o instanceof T.Mesh&&o.material===s.dotPaint)!;
+  const drumDot=landing.dot;
+  const rear=orchestraView(s,renderer);
+  const house=s.world.background;
   machine.traverse(o=>{o.castShadow=false;o.receiveShadow=false});
+  // Turn the tunnel's light tent into the camera space of the overhead rig.
+  // At full cover the highlights follow the same arc on both sides of the cut.
+  const drop=7.788,topStart=8.307,roll=.05;
+  const landingLens=new T.PerspectiveCamera();
+  landingLens.position.set(-.00974,topStart-drop,-.157);
+  landingLens.lookAt(0,0,0);landingLens.rotateZ(roll);
+  const landingInverse=landingLens.quaternion.clone().invert();
+  const key=s.key.position.clone(),fill=s.rim.position.clone();
   function draw(f:FrameState){
     const b=f.beat,land=b>=221.66;
+    s.world.background=house;
+    landing.base.position.set(0,0,0);
+    const pass=smooth(220.57,221.66,b);
+    s.world.environmentRotation.set(0,0,0);
+    s.key.position.copy(key);s.rim.position.copy(fill);
     machine.visible=!land;
     landing.base.visible=land;
     s.key.castShadow=land;
@@ -294,12 +311,20 @@ export function createTurbine(renderer:T.WebGLRenderer):SetInstance{
       // One measured crane out from the red wipe. Keep the struck head close
       // before widening to the original overhead composition at beat 224.
       const fly=smooth(221.71,223.999,b);
-      const pos=V(0,lerp(7.788,.437,u**1.57),lerp(3.83,4.41,fly));
-      drumDot.position.copy(pos);drumDot.scale.setScalar(1);
-      const top=lerp(8.307,13.718,u);
-      const target=V(0,lerp(pos.y,.212,fly),pos.z-4.093*fly*(top-pos.y)/13.281);
-      const eye=V(-.00974,top,target.z-.157);
-      s.aim(triple(eye),triple(target),50,.05,.692+.56*(1-fly),.231*(1-fly),triple(pos));
+      // Roll out the last part of the crane travel while the skin starts
+      // to yield. At beat 224 both lenses and the loaded snare now agree.
+      const settle=smooth(223.43,224,b);
+      const rise=u+(1-u)*settle;
+      const load=smooth(223.8,224,b);
+      const pos=V(0,lerp(drop,.437,rise**1.57)-.244*load,lerp(3.83,4.41,fly));
+      drumDot.position.copy(pos);
+      drumDot.scale.set(1+.126*load,1-.211*load,1+.126*load);
+      // Start at the same apparent radius as the tunnel exit. Let the ball
+      // fall away first, then ease the crane into its full upward travel.
+      const top=lerp(topStart,13.718,rise*smooth(221.66,222.58,b));
+      const target=V(0,lerp(pos.y,.212,fly),pos.z-4.093*fly*(top-pos.y-.244*load)/13.281);
+      const eye=V(lerp(landingLens.position.x,.012,settle),top,target.z+landingLens.position.z);
+      s.aim(triple(eye),triple(target),50,lerp(roll,.188,settle),.692+.56*(1-fly),.231*(1-fly),triple(pos.clone().lerp(target,settle)));
     }else{
       sky('#32ecd9','#1748ef',b*.414,.169,.412);
       enter(b);pound(b);twist(b);open(b);
@@ -309,7 +334,8 @@ export function createTurbine(renderer:T.WebGLRenderer):SetInstance{
       ball.rotation.z=spoke(Math.round(b))-PI/2;
       ball.scale.set(1+.161*impact,1-.223*impact,1+.161*impact);
       beam.position.copy(pos).add(V(-.76,1.59,1.71));
-      beam.intensity=4.958+f.kick*4.156;
+      beam.intensity=(4.958+f.kick*4.156)*(1-pass);
+      rim.intensity=9.71*(1-pass);
       rim.position.copy(pos).add(V(.54,-.78,-2.468));
       const start=1-smooth(204,206.85,b),spiral=smooth(211.23,212.74,b)*(1-smooth(218.5,219.95,b));
       const rush=smooth(220.01,221.66,b);
@@ -338,9 +364,28 @@ export function createTurbine(renderer:T.WebGLRenderer):SetInstance{
       const fov=61+5*spiral-11*start-11*rush;
       const tilt=.054*start+.05*rush;
       s.aim(triple(eye),triple(target),fov,tilt,.625+.63*start,.172+.194*spiral+.109*f.kick,triple(pos));
+      if(pass>0){
+        const relative=s.camera.quaternion.clone().multiply(landingInverse);
+        const rotation=new T.Quaternion().slerp(relative,pass);
+        s.world.environmentRotation.setFromQuaternion(rotation);
+        s.key.position.applyQuaternion(rotation);s.rim.position.applyQuaternion(rotation);
+      }
     }
     burst(b,land);
+    if(b<204){
+      const horn=rear.capture(f,ball);
+      machine.visible=false;
+      landing.base.visible=true;
+      s.key.castShadow=true;
+      landing.draw(f,'snap',ramp(200,204,b));
+      const lift=smooth(hornIn,204,b);
+      carryDot(s,drumDot,horn,smooth(203.24,203.97,b),.72*lift);
+      const y=5.31*lift*lift;
+      landing.base.position.y=-y;drumDot.position.y+=y;
+      drawRelay(s,renderer,f,drumDot,horn,smooth(203.41,203.99,b));
+      return;
+    }
     s.draw(renderer,f);
   }
-  return {draw,dispose:()=>s.dispose()};
+  return {draw,dispose(){rear.dispose();s.dispose()}};
 }

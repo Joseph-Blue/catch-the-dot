@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {FrameState} from '../../types';
+import {hornIn} from './relay';
 import {opera} from './opera';
 import {glints} from './accents';
 import {
@@ -9,6 +10,30 @@ import {
 } from './studio';
 
 const count=10, step=TAU/count, radius=4.41;
+// Round off the two ends of the crane move. The pan keeps travelling
+// as the boom lifts, and the low dolly starts before the boom settles.
+function hinge(d:number){
+  return d<=-1?0:d>=1?d:.25*(1+d)**2;
+}
+
+function followDrums(s:Studio,b:number,hit:number,lift:number,amount:number,dot:XYZ){
+  const pan=(b-192-hinge(b-196))/4,dolly=hinge(b-200)/4;
+  const turn=smooth(range(b,195,201)),over=sin(PI*turn);
+  const angle=-.944+1.646*pan;
+  const eye=lerp3([5.38*sin(angle),2.15+1.496*pan,radius+5.38*cos(angle)],
+    [-3.12+.431*dolly,.934+1.978*dolly,6.24],turn);
+  eye[1]+=4.25*over;
+  const handoff=1-smooth(range(b,192.03,193.54));
+  // The aim follows the rhythm, not every bump in the drum skin.
+  const rise=mix(lift,.55+.78*sin(PI*b)**2,amount);
+  const at:XYZ=[mix(.875*handoff,.15,turn),
+    mix(.284+.11*rise*amount,.741+.13*rise,turn)+.22*over,
+    radius-.209*(1-turn)-.52*over];
+  const fov=mix(43-1.34*hit*(1-amount),49+3*sin(dolly*PI),turn)+4.6*over;
+  s.aim(eye,at,fov,mix(.337-.596*pan,-.193+.429*dolly,turn),
+    mix(1.56,2.03,turn),mix(.118,.114,turn)*hit*(1-amount),lerp3(at,dot,amount));
+}
+
 function band(a:string,b:string){
   const map=texture(1536,c=>{
     paper(c,a);
@@ -198,19 +223,30 @@ export function makeDrums(s:Studio){
   });
   function draw(f:FrameState,shot:string,u:number){
     const end=shot==='paper';
-    const b=f.beat, clock=end?min(b,231):b;
+    const b=f.beat,solo=b>=191&&b<204;
+    // Brake the carousel as the paper drum moves into position.
+    // Match both position and speed as the receiver stops at beat 231.
+    const brake=end?range(b,230,231):0;
+    const clock=end?min(b,231)+brake*brake*(1-brake):b;
     const rolled=clock>641&&clock<644?641+(clock-641)*2:clock;
     const p=frac(rolled),a=step*p;
     const hit=exp(-8*p), vibrato=sin(p*18)*exp(-6*p);
-    background(b);
+    // The drum starts yielding just before the downbeat. Both sides
+    // of the beat use the same stroke, including the ball's compression.
+    const amount=solo?smooth(range(b,191.12,191.66)):
+      b>223.53&&b<231?smooth(range(b,223.53,223.8)):0;
+    const load=1-smooth(range(min(p,1-p),0,.2));
+    const pressure=mix(hit,load,amount);
+    const rebound=mix(.192*vibrato,.035*sin(PI*range(p,0,.28))**2,amount);
+    background(b,shot==='snap'&&b<204?22*smooth(range(b,hornIn,203.99)):0);
     carousel.rotation.y=-rolled*step;
     for(let i=0;i<count;i++){
       const {drum,arm,wave,mat}=percussion[i]!;
       const active=floor(rolled)%count===i;
       const clear=end&&i===1;
       const tick=active?p:frac(rolled*.5+i*.5);
-      const strike=active?hit:exp(-tick*17);
-      drum.position.y=-strike*.157+(active?.192*vibrato:0);
+      const strike=mix(active?hit:exp(-tick*17),(Math.round(rolled)+i)%2?0:load,amount);
+      drum.position.y=-strike*.157+(active?rebound:0);
       drum.rotation.x=.078*strike;
       (drum.children[1] as T.Mesh).material=clear?bare:heads;
       const turn=frac((rolled-i)/count)*count;
@@ -228,12 +264,16 @@ export function makeDrums(s:Studio){
     }
     // The wheel keeps the struck drum nearest the lens. The ball travels on a chord
     // between neighbouring drum centres in the wheel's rotating coordinate system.
-    const lift=(1.21+.34*cos(floor(rolled)*1.79))*4*p*(1-p);
+    const height=(1.21+.34*cos(floor(rolled)*1.79))*4*p*(1-p);
+    // Round the start and end of each arc so the ball and skin share
+    // the same vertical velocity at contact.
+    const arc=4*p*(1-p);
+    const lift=height*mix(1,1.19*arc/(arc+.27),amount);
     const x=radius*mix(-sin(a),sin(step-a),p);
     const z=radius*mix(cos(a),cos(step-a),p);
-    const y=.437+lift-.244*hit+.192*vibrato;
+    const y=.437+lift-.244*pressure+rebound;
     dot.position.set(x,y,z);
-    dot.scale.set(1+.126*hit,1-.211*hit,1+.126*hit);
+    dot.scale.set(1+.126*pressure,1-.211*pressure,1+.126*pressure);
     const clang=.178*sin(p*23)*exp(-p*4)+.11*f.high;
     brass.rotation.set(.122+clang,0,.072*cos(b*2.872)+clang);
     flarePosition.set(-1.596,.09,.787);
@@ -246,20 +286,15 @@ export function makeDrums(s:Studio){
       o.position.y=1.17+v*.64;
       m.opacity=(1-v)**2*.9;
     }
-    if(shot==='run'){
+    if(solo&&amount>0){
+      followDrums(s,b,hit,lift,amount,[x,y,z]);
+    }else if(shot==='run'){
       const rot=-.944+1.646*u;
       const handoff=1-smooth(range(b,192.03,193.54));
       s.aim([5.38*sin(rot),2.15+1.496*u,radius+5.38*cos(rot)],[.875*handoff,.284,radius-.209],43-1.34*hit,.337-.596*u,1.56,.118*hit);
     }else if(shot==='snap'){
       const h=.934+1.978*u;
       s.aim([-3.12+.431*u,h,6.24],[.15,.741+.13*lift,radius],49+3*sin(u*PI),-.193+u*.429,2.03,.114*hit);
-    }else if(shot==='clash'&&b>=196&&b<200){
-      // Crane above the cymbal between the two angles without losing the downbeat.
-      const v=smooth(u),arc=sin(PI*v);
-      s.aim(lerp3([5.38*sin(.702),3.646+4.25*arc,radius+5.38*cos(.702)],
-          [-3.12,.934+4.25*arc,6.24],v),
-        [v*.15,.284+v*(.457+.13*lift)+.22*arc,radius-.209*(1-v)-.52*arc],
-        43+6*v+4.6*arc-1.34*hit*(1-v),-.259+.066*v,1.56+.47*v,.062*hit,[x,y,z]);
     }else if(shot==='clash'){
       const r=3.252+.415*sin(u*PI);
       const ang=u*2.192-1.117;
@@ -267,14 +302,14 @@ export function makeDrums(s:Studio){
     }else if((shot==='bird'||end)&&b>=224&&b<232){
       // Follow the struck drum across both shots, staying on one side of vertical.
       const track=smooth(range(b,224,228.9));
-      const crane=smooth(range(b,228.8,231));
+      const crane=smooth(range(b,228.35,231));
       const punch=pow(range(b,230.776,232),2);
-      const start=hit*(1-smooth(range(b,224,224.4)));
+      const start=.38*sin(PI*range(b,224,224.45))**2;
       const target=mix(.317,radius,track);
       const gap=mix(.157,.003,track)+1.68*(track-crane);
       const h=mix(13.718,5.6,track)+.522*crane-4.901*punch;
-      const exit=smooth(range(b,230.04,230.98));
-      dot.position.x+=exit*3.64;
+      const exit=brake*brake*(1.45-.45*brake);
+      dot.position.x+=exit*4.45;
       dot.position.y+=exit*.74;
       dot.visible=exit<.995;
       s.aim([.012*(1-track),h,target-gap],[0,mix(.212,.6,track)*(1-crane),target],

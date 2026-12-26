@@ -1,5 +1,6 @@
 import {keyContacts} from '../../acting/keys';
 import {consoleEdges} from './props';
+import {jumperRadius,signals} from './signal';
 import * as T from 'three';
 import type {FrameState} from '../../types';
 import {TAU,lerp,hash,clamp,ramp,frac,smooth,pop,arc,cue,out} from '../../time';
@@ -139,7 +140,7 @@ function response(s:Studio,type:TypeCase){
 // The camera settles before the first dot. The three hits stay locked off.
 function typing(s:Studio){
  const stage=group(s.world),tray=group(stage),housing=group(tray),body=group(housing);
- const mint=flat('#6fffe5'),night=paint('#121440',.27),lapis=paint('#1528b2',.32);
+ const night=paint('#121440',.27),lapis=paint('#1528b2',.32);
  consoleEdges(s,housing);
  box(housing,night,[0,5.09,-1.16],[15.8,.25,.67],.063);
  box(housing,s.chrome,[0,5.19,-.84],[15.77,.096,.052],.024);
@@ -162,13 +163,8 @@ function typing(s:Studio){
   }
  }
  weld(body);
- const dots=Array.from({length:3},(_,i)=>{
-  const x=(i-1)*2.18;
-  const dot=dome(housing,s.ivory,[x,-.528,.42],.641,64);
-  const light=box(housing,mint,[x,-1.516,-.197],[1.25,.077,.086],.035,3);
-  return {dot,light};
- });
- const ball=dome(stage,s.dotPaint,[0,0,0],.424,64);
+ const play=signals(s,housing,lapis,glint());
+ const ball=dome(stage,s.dotPaint,[0,0,0],jumperRadius,64);
  const eye=new T.Vector3(0,0,8.65);
  function draw({beat:b,t}:FrameState){
   const enter=ramp(8.62,9,b),leave=ramp(11,11.76,b);
@@ -183,13 +179,6 @@ function typing(s:Studio){
   ball.visible=b>=8.62;
   const beat=b-Math.round(b),hit=Math.exp(-beat*beat*87);
   const travel=frac(b),hop=4*travel*(1-travel);
-  dots.forEach(({dot,light},i)=>{
-   const d=b-9-i,press=Math.exp(-d*d*87),toss=arc(ramp(.06,.7,d));
-   dot.position.y=-.528-.164*press+.37*toss;
-   dot.scale.set(1+.118*press,1-.214*press+.071*toss,1);
-   light.scale.x=.16+.84*(1-smooth(.086,.69,Math.abs(d)));
-   light.material=d>=-.064?mint:lapis;
-  });
   const x=b<9?-2.18*enter:b>11?lerp(2.18,-.39,leave):2.18*(b-10);
   const y=b<9?1.26*arc(enter)+.37:b>11?.37+1.45*arc(leave):.37+1.49*hop;
   ball.position.set(x,y-.194*hit,.66+4.34*(1-enter)**2+2.27*leave**3);
@@ -200,6 +189,7 @@ function typing(s:Studio){
   ball.scale.y*=1-.155*hit+.074*hop*(1-down);
   ball.position.lerp(eye,approach/(eye.z-ball.position.z));
   ball.position.y-=.23*down;
+  play(b,t,ball);
   const settle=.41*(1-smooth(8.64,8.95,b));
   s.aim([0,settle,eye.z],[0,settle,0],40,0,(1-.34*down)*(1-drop),.25*drop);
  }

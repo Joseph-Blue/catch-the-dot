@@ -75,6 +75,11 @@ export function sign(s:Studio) {
     root.rotation.z=.05*sin(k*1.5)-.026+.059*smooth(384.49,386.4,b);
     const rise=1.51-.21*smooth(383.38,384.94,b);
     root.position.y=lerp(.31,.08,lift)*sin(k*1.9)+rise*lift-14*smooth(386.78,387.66,b);
+    // Follow the departing exhaust upward, pivoting on the first axle.
+    const enter=(1-ramp(379.73,380.14,b))**2;
+    root.position.x=-4.15*enter;
+    root.position.y-=3.26*enter;
+    root.scale.multiplyScalar(1-enter);
     return root;
   };
 }
@@ -253,7 +258,7 @@ export function accelerator(s:Studio){
       const bow=i<4?1+1.5*(1-smooth(-.78,.2,dt)):1;
       // The last iris opens behind the ship as the lens arcs outside
       // the tunnel. The near rail clears the camera throughout the turn.
-      const exit=i===hoops.length-1?1+1.28*smooth(.036,.4,dt):1;
+      const exit=i===hoops.length-1?1+1.28*smooth(-.78,.3,dt):1;
       o.scale.setScalar((1+.33*smooth(-.38,.33,dt))*bow*exit);
       // Leave room for the crane to enter above the falling launch pad.
       o.visible=(i>=4||dt>(i===0?-1.67:-.88))&&Math.abs(o.position.y)<58;

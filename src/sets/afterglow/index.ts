@@ -8,7 +8,7 @@ import {formation} from './escort';
 import {sea} from './sea';
 import {vessel} from './vessel';
 import {galaxy} from './galaxy';
-import {migration} from './flight';
+import {migration,pickup} from './flight';
 import {lights} from './lights';
 import {choices} from './choice';
 import {grade} from './grade';
@@ -89,7 +89,7 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
     ruby.position.copy(center).applyMatrix4(boat.matrixWorld);
     ruby.position.y+=.077+.039*Math.cos(phase*1.8);
     ruby.scale.setScalar(.397);
-    if(t<229.013){
+    if(t<pickup){
       const lens=shore(t,ruby.position);
       ruby.position.y+=lens.lift;
       if(t>=216.03&&t<219.22){
@@ -105,61 +105,83 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         u.ring.value.set(-.64,.1,(t-210.4)*1.72,ripple(210.4)*2.62);
         u.ring2.value.set(-.64,.1,(t-213.53)*2.91,ripple(213.53)*4.71);
       }
-      u.white.value=ease(.88,1,r(226.6217,229.013,t))*.65;
+      u.flight.value=ease(228.24,pickup,t);
     }else if(t<247.89){
       boat.visible=false;
       water.visible=false;
       u.flight.value=1.;
       const drive=t-229.013;
-      u.cloudPan.value=.167+.0116*drive;
-      u.dusk.value=.179+.82*ease(232.31,238.33,t);
-      if(t<238.818){
+      const board=ease(pickup,229.56,t);
+      u.cloudPan.value=lerp(u.cloudPan.value,.167+.0116*drive,ease(pickup,230.24,t));
+      u.dusk.value=.179*board+.82*ease(232.31,238.33,t);
+      if(t<241.6673){
         ruby.position.set(.0,.407+.367/1.17*wingLoad(t),.038).applyMatrix4(flight.leadMatrix);
-        ruby.scale.setScalar(.367);
+        // The wing picks up the rising pilot on the snare. Keep the pilot
+        // framed while the camera rolls above the paper, then let it settle.
+        const height=4.2*(1-ease(pickup,229.04,t))**1.6;
+        const approach=V(.76*height,height,.84*height);
+        ruby.position.add(approach);
+        const p=r(238.818,241.6673,t),lift=r(238.818,239.3,t);
+        const leap=ease(238.818,239.13,t);
+        ruby.position.lerp(V(.14*Math.sin(2.9*p)+.32*(1-ease(238.84,239.13,t)),
+          .31+.49*p,.02*Math.sin(p*4.)),leap);
+        ruby.position.y+=.412*(4*lift*(1-lift))**2;
+        ruby.scale.setScalar(lerp(.367,.436,leap));
         const follow=V(0,.407,.038).applyMatrix4(flight.leadMatrix).multiplyScalar(.79);
+        follow.add(approach);
         follow.y-=.19;
+        follow.lerp(ruby.position,leap);
         const {p:[a,b,c,d],mix}=formation(t);
         // Climb over the green passenger as the starboard wing banks up.
         const bank=ease(231.53,232.40,t)*(1-ease(232.55,233.21,t));
         // Leave the wingtip above the lyric and its token branches.
         const clear=ease(231.97,232.78,t)*(1-ease(235.32,236.24,t));
-        shot(follow,
-          mix(-.57+.78*a,1.51-.51*b,.32-.43*c,.19-.5*d),
-          mix(.51-.27*a,.59-.38*b,1.29-.36*c,.27-.118*d)+.59*bank,
-          mix(6.63-2.17*a,3.88+1.46*b,6.21+.83*c,7.33+2.27*d)+.83*bank+.94*clear,
-          mix(48,43,51,48),mix(.488,.49,.5,.5),
-          mix(.43,.451-.069*Math.sin(Math.PI*b)**2,.45,.44)-.038*clear,
-          mix(-.21+.34*a,.082-.29*b,.10-.25*c,-.15+.38*d));
-        light(mix(.193,-1.091,-.68,.08),mix(.127,.066,.17,.1),mix(.11,.088,.073,.098));
-        u.aperture.value=mix(.001,.0075,.001,.001);
-        u.white.value=.386*(1-ease(0,.169,a));
-      }else if(t<241.6673){
-        const p=r(238.818,241.6673,t);
-        // Start over the centre fold. Clear the passengers on the high
-        // wing as the paper rolls out from underneath the pilot.
-        const lift=r(238.818,239.3,t);
-        ruby.position.set(.14*Math.sin(2.9*p)+.32*(1-ease(238.84,239.13,t)),
-          .31+.49*p+.412*(4*lift*(1-lift))**2,.02*Math.sin(p*4.));
-        ruby.scale.setScalar(.436);
-        shot(ruby.position,-.33+.72*p,-.09-.61*p,4.86-2.33*p,42,.5,.41,.23-.79*p);
-        light(.021,.33,.06);
-        u.white.value=.484*ease(.81,1,p);
+        let lens={aim:follow,
+          yaw:mix(-.57+.78*a,1.51-.51*b,.32-.43*c,.19-.5*d),
+          tilt:mix(.51-.27*a,.59-.38*b,1.29-.36*c,.27-.118*d)+.59*bank,
+          range:mix(6.63-2.17*a,3.88+1.46*b,6.21+.83*c,7.33+2.27*d)+.83*bank+.94*clear,
+          fov:mix(48,43,51,48),x:mix(.488,.49,.5,.5),
+          y:mix(.43,.451-.069*Math.sin(Math.PI*b)**2,.45,.44)-.038*clear,
+          roll:mix(-.21+.34*a,.082-.29*b,.10-.25*c,-.15+.38*d),
+          sun:mix(.193,-1.091,-.68,.08),height:mix(.127,.066,.17,.1),radius:mix(.11,.088,.073,.098),
+          aperture:mix(.001,.0075,.001,.001),lift:0};
+        if(board<1){
+          const sky=shore(t,ruby.position);
+          sky.aim=ruby.position;
+          sky.range*=.367/.397;
+          lens=travel(sky,lens,board);
+        }
+        if(t>238.36){
+          // Match the angular radius on both sides of the starburst.
+          const flare=ease(241.18,241.6673,t);
+          const close={aim:ruby.position,yaw:-.33+.72*p-.59*flare,tilt:-.09-.61*p+.32*flare,
+            range:4.86-2.33*p+(3.94*.436/.553-2.53)*r(241.44,241.6673,t)**3,
+            fov:42+6*flare,x:.5,y:.41+.016*flare,roll:.23-.79*p+.03*flare,
+            sun:lerp(.021,.1,flare),height:lerp(.33,.16,flare),radius:lerp(.06,.079,flare),aperture:.001,lift:0};
+          lens=travel(lens,close,ease(238.36,239.18,t));
+        }
+        shot(lens.aim,lens.yaw,lens.tilt,lens.range,lens.fov,lens.x,lens.y,lens.roll);
+        light(lens.sun,lens.height,lens.radius);
+        u.aperture.value=lens.aperture;
+        u.white.value=.31*ease(pickup,229.013,t)*(1-ease(0,.169,a))
+          +lerp(.484,.63,ease(241.18,241.6673,t))*ease(.81,1,p);
       }else{
         const p=r(241.6673,247.89,t);
         const release=ease(.679,1,p);
-        const retreat=1-Math.exp(-p*16.);
+        const settle=1-ease(241.6673,242.13,t);
+        const retreat=(1-Math.exp(-p*16.))*(1-.63*settle);
         ruby.position.set(0,0,0);
         ruby.scale.setScalar(.553+.16*retreat-.231*release);
         // Crane under the orbital plane in one continuous move. The near
         // flock wipes the frame while the orbit opens into the lunar match.
         const crane=ease(242.82,245.46,t);
         const rail=ease(243.28,245.52,t)*(1-ease(245.85,247.62,t));
-        shot(ruby.position,-.56+.81*p,-.18+.23*Math.sin(p*5.2)-1.06*crane,
+        shot(ruby.position,-.56+.81*p+.36*settle,-.18+.23*Math.sin(p*5.2)-1.06*crane-.2*settle,
           3.94+11.74*retreat-4.99*release-6.28*rail,48-17*rail,
           .5+.145*release-.12*rail,.426-.179*release,-.53+.79*p-.39*release);
         light(.1,.16,.079);
         u.aperture.value=.001+.005*rail;
-        u.white.value=.877*(1-ease(0,.077,p));
+        u.white.value=.63*(1-ease(0,.077,p));
       }
     }else{
       const p=r(247.89,253.26,t);
@@ -179,9 +201,24 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
       const portrait={aim:ruby.position,yaw:-.22+.43*turn,tilt:.047,range:lerp(3.42-.71*exit,.46,rush),
         fov:43,x:.631+.120*ease(0,.77,turn)-.251*rush,y:.601+.013*ease(0,.77,turn)-.104*rush,
         roll:.051-.09*turn,sun:.234,height:.136,radius:.057,aperture:.012,lift:0};
-      const lens=travel(wide,portrait,ease(253.20,254.18,t));
+      let lens=travel(wide,portrait,ease(253.20,254.18,t));
+      if(t<248.78){
+        // Follow the same spark into the moon. The horizon enters from
+        // below as the camera pulls away from the airborne pilot.
+        const approach=ease(247.89,248.78,t);
+        u.flight.value=1-ease(247.89,248.52,t);
+        u.dusk.value=lerp(u.dusk.value,.999,u.flight.value);
+        ruby.scale.setScalar(lerp(.1632,.397,approach));
+        lens=travel({...wide,aim:ruby.position,tilt:-.55,range:4.55,x:.645,y:.247},wide,approach);
+        lens.y+=.32*approach*(1-approach);
+      }
       shot(lens.aim,lens.yaw,lens.tilt,lens.range,lens.fov,lens.x,lens.y,lens.roll);
       light(lens.sun,lens.height,lens.radius);
+      if(t<248.78){
+        const drift=ease(247.89,248.78,t);
+        const moon=V(.29+.05*drift,.506-.054*drift,.5).unproject(cam).sub(cam.position).normalize();
+        u.sun.value.lerp(moon,1-ease(248.62,248.78,t)).normalize();
+      }
       u.aperture.value=lens.aperture;
       u.edge.value=ease(.962,1,exit)*.75;
     }

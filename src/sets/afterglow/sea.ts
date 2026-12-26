@@ -73,6 +73,8 @@ vec3 nightFlight(vec3 d){
   vec2 p=vec2(dot(d,side),dot(d,up))/max(.26,dot(d,normal));
   vec2 sky=turn(d.xy*1.13/(.87-d.z*.217),-.41);
   float seconds=epoch-38.5908;
+  // Carry the same patch of nebula across the change of reference frame.
+  sky=mix(sky,turn(p,-.41)+vec2(.49,1.05),smoothstep(5.77,6.22,seconds));
   float k=epoch*.067;
   float n=vapor(sky*vec2(4.,7.)+vec2(k,-k*.47));
   float m=vapor(sky*vec2(3.2,4.71)-vec2(k,-k*.17)+vec2(26.4,39.2));

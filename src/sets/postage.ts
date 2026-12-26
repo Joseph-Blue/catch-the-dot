@@ -1,16 +1,49 @@
 import * as T from 'three';
+import {smooth} from '../time';
+import type {Studio} from './vinyl/studio';
 
-// One moving impression spans both pieces of curved stock at each match cut.
-// Projecting the ink into the gate of the lens makes the handoff independent
-// of the two cameras' focal lengths. Curled edges and occlusion stay in 3D.
+// The same curved sheet flies across the orbital lens and off the press.
+// Keep its size in frame heights, at a safe depth in front of the ball.
+export function orbitalMail(s:Studio,parent:T.Object3D){
+ const seal=postage(400);
+ const page=new T.PlaneGeometry(2.5,1.7,32,16);
+ const p=page.attributes.position;
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i);
+   p.setZ(i,.044*Math.sin(x*2.95-y*.76)+.055*x*y);
+ }
+ const sheet=new T.Mesh(page,seal.material);
+ parent.add(sheet);
+ return (b:number)=>{
+   const t=b-400;
+   sheet.visible=t>-.92&&t<.68;
+   if(!sheet.visible)return;
+   const phase=t+.72*Math.max(t,0)**2;
+   const lens=s.camera,depth=1.1,height=depth*2*Math.tan(lens.fov*Math.PI/360);
+   sheet.scale.setScalar(height);
+   sheet.quaternion.copy(lens.quaternion);
+   sheet.rotateZ(.24+.23*(phase+.213));
+   sheet.position.set(-2.25*phase*height,(1.44*phase+.055)*height,-depth)
+     .applyQuaternion(lens.quaternion).add(lens.position);
+   seal.update(400+phase);
+   const clear=smooth(.02,.55,t);
+   s.uniforms.blur.value*=t>0?clear:1-smooth(-.58,-.06,t);
+   s.uniforms.rush.value*=1-smooth(-.75,-.1,t);
+ };
+}
+
+// The orbital stamp bends with its sheet. On the next, differently sized
+// pieces of stock the ink shares the lens projection across the cut.
 export function postage(at:400|440){
  const offset={value:0};
  const material=new T.ShaderMaterial({
   uniforms:{phase:offset,station:{value:at===400},stock:{value:new T.Color('#fff4d6')}},
   vertexShader:`
    varying vec4 clip;
+   varying vec2 paperUV;
    void main(){
      clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+     paperUV=uv;
      gl_Position=clip;
    }`,
   fragmentShader:`
@@ -18,6 +51,7 @@ export function postage(at:400|440){
    uniform bool station;
    uniform vec3 stock;
    varying vec4 clip;
+   varying vec2 paperUV;
    mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
    float line(float x,float w){return 1.-smoothstep(w-.003,w+.003,abs(x));}
    float segment(vec2 p,vec2 a,vec2 b,float w){
@@ -39,11 +73,10 @@ export function postage(at:400|440){
    void main(){
      if(phase>1.2){gl_FragColor=vec4(stock,1.);return;}
      vec2 uv=clip.xy/clip.w*vec2(.88888889,.5);
-     float t=phase+(station?.213:-.115);
-     vec2 centre=station?vec2(-2.25*t-.014,1.44*t):vec2(1.87*t+.045,2.28*t);
-     float a=station?-.24-.23*t:.22+.29*t;
-     vec2 p=turn(a)*(uv-centre);
-     float zoom=station?.271+.083*t:.239+.052*t;
+     float t=phase-.115;
+     vec2 centre=vec2(1.87*t+.045,2.28*t);
+     vec2 p=station?(paperUV-.5)*vec2(2.5,1.7)+vec2(.38,-.32):turn(.22+.29*t)*(uv-centre);
+     float zoom=station?.271:.239+.052*t;
      vec2 q=p/max(.10,zoom);
      float ridge=p.x+.46*p.y-.30;
      q.x+=.09*max(0.,ridge);
@@ -60,6 +93,11 @@ export function postage(at:400|440){
      vec3 stripe=mix(blue,red,step(.5,bar));
      paper=mix(paper,stripe,.80*band);
      paper=mix(paper,ink,.72*(1.-smoothstep(.001,.0025,abs(edge+.043))));
+     if(station){
+       float hem=min((1.-paperUV.x)*2.5,paperUV.y*1.7);
+       paper=mix(paper,stripe,.64*line(hem-.048,.012)*step(.1,fract(bar*2.)));
+       paper*=1.-.15*exp(-hem*48.);
+     }
      float r=length(q),an=atan(q.y,q.x);
      float paint=max(line(r-.975,.019),line(r-.781,.012));
      paint+=line(r-.918,.005);

@@ -11,6 +11,7 @@ import {createSling} from './sets/sling';
 import {seaLyrics} from './art/seaLyrics';
 import {createAfterglow} from './sets/afterglow';
 import {fanfare,keysUp,keysDown} from './sets/vinyl/change';
+import {boothIn,hornIn} from './sets/vinyl/relay';
 import {createVinyl} from './sets/vinyl';
 import {endToken} from './sets/vinyl/reply';
 import {createTransfer} from './sets/transfer';
@@ -69,17 +70,18 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
  function draw(seconds:number,captions=true){
   const f=frameState(clamp(seconds,0,DURATION-.001),width,height),{beat:b,section,t}=f;
   f.captions=captions;
-  const make=b>=keysUp&&b<50?createPiano:
+  const booth=b>boothIn&&b<161;
+  const make=booth?createVinyl:b>=keysUp&&b<50?createPiano:
     b>=55&&b<68?createTheatre:
     b>=80.4&&b<90.78?createSorter:
     b>=90.78&&b<100?createParcel:
     b>=176&&b<188?createGroove:
-    b>=204&&b<224?createTurbine:
+    b>hornIn&&b<224?createTurbine:
     b>=320&&b<328?createSling:
     b>=624&&b<652?createCoda:factories[section];
   if(!make)throw new Error(`Missing scene for ${section}`);
   const overlap=(b>fanfare&&b<36)||(make===createPiano&&(b<44||b>keysDown));
-  const rear=overlap?acquire(createVinyl).orchestra!(f):undefined;
+  const rear=booth?acquire(createTower).orchestra!(f):overlap?acquire(createVinyl).orchestra!(f):undefined;
   const fresh=!instances.has(make);
   const set=acquire(make);
   if(fresh)set.draw(f,rear);
@@ -109,7 +111,7 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
    if(t>=134.49)punchLyrics(c,f);else pinLyrics(c,f);
   }
   else if(section==='receipt'||section==='affirm')brickLyrics(c,f);
-  else if(make===createTower)towerLyrics(c,f);
+  else if(make===createTower||booth)towerLyrics(c,f);
   else if(b>=328&&b<400)punchLyrics(c,f);
   else if(b>=400&&b<496)paperLyrics(c,f);
   else bare=true;

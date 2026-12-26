@@ -8,6 +8,7 @@ const {sin,cos,pow,exp}=Math;
 const total=1380;
 const ribbonCount=132;
 const detail=32;
+export const pickup=228.56;
 const frac=(x:number)=>x-Math.floor(x);
 
 type Seed={id:number,a:number,b:number,c:number,d:number,e:number,f:number};
@@ -150,6 +151,8 @@ export function migration(u:Atmosphere){
   const leadMatrix=new T.Matrix4();
   const bank=new T.Matrix4();
   const peel=new T.Euler();
+  const departure=new T.Quaternion(),dive=new T.Quaternion();
+  const cruising=place(),ahead=place();
   const scale=V();
   function draw(t:number){
     cluster.visible=t>=215.86&&t<253.29;
@@ -158,23 +161,44 @@ export function migration(u:Atmosphere){
     if(t>=247.89){path=returnFlight;n=4;segments=4;trail=1.27}
     else if(t>=241.6673){path=burst;n=total;segments=ribbonCount;trail=.92}
     else if(t>=238.818){path=launch;n=498;segments=72;trail=.46}
-    else if(t>=229.013){path=chase;n=651;drift=9.7;segments=98;trail=1.28}
+    else if(t>=pickup){path=chase;n=651;drift=9.7;segments=98;trail=1.28}
     flock.count=crew.count=n;
-    crew.visible=t>=229.013;
+    crew.visible=t>=pickup;
+    // The outer flights recede before the lead switches reference frames.
+    const spread=path===takeoff?1-ease(228.24,pickup,t)
+      :path===chase?ease(pickup,229.16,t)*(1-ease(238.43,238.818,t))
+      :path===launch?ease(238.818,239.18,t)*(1-ease(241.42,241.6673,t))
+      :path===burst?ease(241.6673,241.81,t)*(1-ease(247.49,247.89,t)):ease(247.89,248.47,t);
     const step=.00284;
     for(let i=0;i<n;i++){
       const seed=birds[i];
       path(seed,t,locale);
       path(seed,t+step,next);
-      front.copy(locale.p).sub(next.p);
-      front.z+=step*drift;
+      const leaving=i===0&&path===launch&&t<239.22;
+      if(leaving){
+        chase(seed,t,cruising);
+        chase(seed,t+step,ahead);
+      }
+      front.copy(leaving?cruising.p:locale.p).sub(leaving?ahead.p:next.p);
+      front.z+=step*(leaving?9.7:drift);
       if(front.lengthSq()<.000000007)front.set(0,0,1);
       front.normalize();
       right.crossVectors(up,front).normalize();
       top.crossVectors(front,right).normalize();
+      if(i!==0||path===burst||path===returnFlight)locale.size*=spread;
       const sz=Math.max(.00004,locale.size);
-      orientation.makeBasis(right,top,front).multiply(bank.makeRotationZ(locale.bank));
-      if(path===launch&&i===0)orientation.makeRotationFromEuler(peel.set(-.26,-.48,locale.bank));
+      orientation.makeBasis(right,top,front).multiply(bank.makeRotationZ(leaving?cruising.bank:locale.bank));
+      // The crew leans into the climb, keeping the pilot above the near fold.
+      if(path===chase&&i===0&&t<229.43)orientation.multiply(bank.makeRotationX(.63*(1-ease(228.93,229.43,t))));
+      if(path===launch&&i===0){
+        dive.setFromEuler(peel.set(-.26,-.48,locale.bank));
+        if(leaving){
+          const q=ease(238.818,239.22,t);
+          departure.setFromRotationMatrix(orientation).slerp(dive,q);
+          orientation.makeRotationFromQuaternion(departure);
+          locale.p.lerp(cruising.p,1-q);
+        }else orientation.makeRotationFromQuaternion(dive);
+      }
       orientation.scale(scale.setScalar(sz));
       orientation.setPosition(locale.p);
       flock.setMatrixAt(i,orientation);

@@ -1,4 +1,4 @@
-import {postage} from '../postage';
+import {orbitalMail} from '../postage';
 import * as T from 'three';
 import type {FrameState} from '../../types';
 import {beatAt,lyrics,frac,arc,lerp,pop,ramp,smooth,hash,clamp} from '../../time';
@@ -14,7 +14,7 @@ export function makeWheels(s:Studio){
  const base=group(s.world), stage=group(base),frame=group(stage);
  const type=new TypeCase(),casePaint=paint('#182ff7',.24,.18);
  const ice=flat('#97fffc'),bulb=flat('#fff6b1'),pulse=flat('#ff3524');
- const seal=postage(400), paper=seal.material, rubber=paint('#17152a',.46);
+ const rubber=paint('#17152a',.46);
  const theta=(i:number)=>i*alpha;
  const col=[s.canary,s.ultramarine,s.lacquer,s.ebony,s.ivory,s.ultramarine,s.ivory,s.ebony];
  const side=[s.brass,s.steel,s.brass,s.steel,s.brass,s.chrome,s.brass,s.steel];
@@ -113,9 +113,7 @@ export function makeWheels(s:Studio){
  const edge=new T.Plane(new T.Vector3(0,1,0));
  const backdrop=mesh(rays,new T.PlaneGeometry(87,87),new T.MeshBasicMaterial({map:radial,clippingPlanes:[edge]}),0,0,-12);
  backdrop.castShadow=false;backdrop.receiveShadow=false;
- // A quick card wipe from the previous press, always aligned to the camera.
- const sheet=mesh(base,new T.PlaneGeometry(2.1,1.34),paper);
- sheet.castShadow=false;sheet.receiveShadow=false;
+ const sheet=orbitalMail(s,base);
  const seq=lyrics[49].words.map(([t])=>beatAt(t));
  function draw(f:FrameState,withdraw=0){
   const b=f.beat,dt=b-400;
@@ -150,14 +148,7 @@ export function makeWheels(s:Studio){
     [lerp(-.56,.06,dolly),lerp(.085,-.09,dolly),2.1],41,lerp(-.048,.018,dolly),1.12,0);
   const eye=s.camera.position,y=stage.position.y-3.1*c-2.1*v,z=stage.position.z-3.1*v+2.1*c;
   edge.constant=-eye.y-(y-eye.y)*(eye.z-backdrop.position.z)/(eye.z-z);
-  sheet.visible=dt<.48;
-  if(sheet.visible){
-   seal.update(b);
-   const pos=smooth(.014,.46,dt);
-   sheet.quaternion.copy(s.camera.quaternion);
-   sheet.rotation.z=-.05+.52*pos;
-   sheet.position.set(-1.54*pos,1.12*pos,-1).applyQuaternion(s.camera.quaternion).add(s.camera.position);
-  }
+  sheet(b);
  }
  return {base,draw,ball};
 }

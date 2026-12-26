@@ -60,6 +60,7 @@ function curl(amount:number){
 
 function outlet(s:Studio,base:T.Group){
  const shell=group(base);
+ const guides=group(base);
  box(shell,s.ultramarine,[0,0,-2.3],[10.8,7,3.6],.62,4);
  box(shell,s.ivory,[0,0,-.68],[9.2,5.8,.82],.4,4);
  box(shell,s.chrome,[0,0,-.285],[8.1,4.28,.28],.14,3);
@@ -82,18 +83,19 @@ function outlet(s:Studio,base:T.Group){
    box(shell,s.ebony,[d*4.21,e*2.53,-.216],[.151,.029,.011],.005,1).rotation.z=d*e*.54;
   }
   weld(axle);
-  box(shell,s.lacquer,[d*3.77,0,.055],[.48,3.63,.63],.21,3);
+  box(guides,s.lacquer,[d*3.77,0,.055],[.48,3.63,.63],.21,3);
   box(shell,s.ultramarine,[0,d*2.42,-.18],[6.95,.44,.17],.08,2);
   for(let i=0;i<24;i++){
    box(shell,i<4||i>19?s.canary:s.bright,[(i-11.5)*.273,2.42*d,-.088],[.15,.248,.029],.009,1).rotation.z=.38;
   }
  }
  weld(shell);
- return axles;
+ weld(guides);
+ return {axles,guides,shell};
 }
 
 export function makeEject(s:Studio){
- const base=group(s.world),axles=outlet(s,base);
+ const base=group(s.world),{axles,guides,shell}=outlet(s,base);
  const ball=dome(base,s.dotPaint,[0,0,0],.52,64);
  const skyGeo=new T.SphereGeometry(49,48,32);
  const shades=[];
@@ -123,13 +125,18 @@ export function makeEject(s:Studio){
  page.castShadow=page.receiveShadow=false;
  const view=new T.Vector3(),turn=new T.Quaternion(),euler=new T.Euler();
  function draw(f:FrameState){
-  const t=f.beat-432;
+  const age=f.beat-432,t=Math.max(0,age);
+  shell.position.z=-.72*(1-smooth(0,.22,age));
+  guides.scale.x=1+.72*(1-smooth(-.42,.13,age));
   const burst=smooth(0,1.85,t),spin=smooth(1.36,6.6,t),lift=smooth(.34,2.73,t);
   const push=smooth(6.65,8,t);
   axles.forEach((r,i)=>{
    const side=i===0?-1:1;
-   r.position.set(0,side*(1.085+.217*arc(t*.93)-.2*lift+.042*f.kick),.218);
-   r.rotation.x=side*(t*5+burst*1.57);
+   // Give the final syllable its underline before the lower roller catches up.
+   const gap=i===0?3.64*(1-smooth(-.26,.088,age)):
+     1.4*(1-smooth(-.52,-.15,age))+.76*(1-smooth(-.19,.084,age));
+   r.position.set(0,side*(1.085+.217*arc(t*.93)-.2*lift+.042*f.kick+gap),.218);
+   r.rotation.x=side*(age*5+burst*1.57);
   });
   const x=1.47*sin(t*.79)*lift,y=lift*(2.48*t-.16*t*t),z=.15+2.9*t-.092*t*t;
   const center:XYZ=[x,y,z];
@@ -180,5 +187,5 @@ export function makeEject(s:Studio){
   page.rotation.set(.59*(1-cover),.27*(1-cover),-.76*(1-cover));
   page.quaternion.premultiply(s.camera.quaternion);
  }
- return {base,draw};
+ return {base,draw,ball,axles};
 }

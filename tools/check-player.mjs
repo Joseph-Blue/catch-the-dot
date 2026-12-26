@@ -45,6 +45,13 @@ const server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe',
 let browser;
 try{
 await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('test server stopped')})]);
+const index=await (await fetch(url+'/')).text();
+for(const path of ['/2178','/2178/?t=4&cc=1']){
+ const player=await fetch(url+path,{redirect:'error'});
+ assert.equal(player.status,200);
+ assert.equal(await player.text(),index);
+}
+assert.equal((await fetch(url+'/21780')).status,404);
 const status=await(await fetch(url+'/status')).json();
 assert.ok(status.clean&&status.film);
 const range=await fetch(url+'/clean.mp4',{headers:{Range:'bytes=2051-3051'}});
@@ -97,7 +104,8 @@ const capture=async()=>page.evaluate(()=>{
 });
 const compare=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
 await size(1366,768);
-await open('?t=68.98');
+await open('2178?t=68.98');
+assert.equal(new URL(page.url()).pathname,'/2178');
 await expect('film initial',{...filmOn,frame:at(68.98),paused:true});await shot('on');
 const main=await capture();
 await click('cc');await expect('film clean',{...filmOff,frame:at(68.98),paused:true,cached:'0'});await shot('off');
@@ -153,7 +161,7 @@ for(const [w,h] of [[390,844],[320,568],[360,740],[550,716],[551,741],[667,375],
  await page.evaluate(()=>update.hidden=true)
 }
 await size(1280,800);
-await open('?t=206.5&cc=1&live&w=960');
+await open('2178/?t=206.5&cc=1&live&w=960');
 await expect('live',{src:'',frame:at(206.5),visible:false,isCc:true,paused:true});await shot('liveon');
 const before=await capture();
 await key('c');await expect('live clean',{src:'',frame:at(206.5),visible:false,isCc:false,paused:true});await shot('liveoff');

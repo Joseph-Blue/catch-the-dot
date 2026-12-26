@@ -4,6 +4,7 @@ import {Studio,XYZ,group,seed,dome,PI,cos,sin,V} from '../vinyl/studio';
 import {clamp,lerp,smooth,arc} from '../../time';
 import {palette,seat,storey,sky,city,H,GAP,Paints} from './world';
 import {lockImpact} from './impact';
+import {orchestraView} from '../vinyl/change';
 import {chase} from './chase';
 import {crane,halo} from './crane';
 import {cityRelay} from './relay';
@@ -125,5 +126,12 @@ export function createTower(renderer:T.WebGLRenderer):SetInstance{
   s.aim(eye,target,fov,r,1.34,.025+.15*zoom,target);
   s.draw(renderer,f);
  }
- return {draw,dispose(){s.dispose()}}
+ const rear=orchestraView(s,renderer);
+ function orchestra(f:FrameState){
+   world.visible=false;
+   background(f.beat,0,0);
+   ride(f.beat,ball);
+   return rear.capture(f,ball);
+ }
+ return {draw,orchestra,dispose(){rear.dispose();s.dispose()}}
 }

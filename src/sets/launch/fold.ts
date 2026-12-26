@@ -269,7 +269,9 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     sheet.visible=b<480;
     spray.visible=b>=488&&b<494.3;
     water.visible=b>=476;
-    ruby.visible=b>=484;
+    // A pinpoint of red resolves inside the sun in the six frames before 484.
+    const reveal=ease(483.76,484,b);
+    ruby.visible=reveal>0;
     u.white.value=.1*(1-ease(472,473.23,b));
     u.dusk.value=.48*(1-ease(473,484,b));
     boat.position.set(-.16*sin(phase*.64),.039+.034*sin(phase*2.34)+height-.157*spring,.098*cos(phase*.77));
@@ -288,7 +290,7 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
     ruby.position.x+=2.16*(1-drop)**2;
     ruby.position.y+=5.84*(1-drop*drop)-height+bounce;
     ruby.position.z-=.84*(1-drop);
-    ruby.scale.setScalar(.397);
+    ruby.scale.setScalar(.397*(ruby.visible?reveal:1));
     u.heart.value=ruby.scale.x;
     u.jewel.value.copy(ruby.position);
     const light=(az:number,el:number,radius:number)=>{
@@ -321,20 +323,19 @@ export function createFold(renderer:T.WebGLRenderer):SetInstance {
         .41+.054*t,.024-.129*t);
       light(.05-.21*close,.134-.014*close,.079-.004*close);
       u.aperture.value=.004;
-    }else if(b<484){
+    }else if(b<488){
+      // Follow the mast as it opens, then pull back into the falling shot.
+      // Extend the wide camera's path backwards to carry its velocity at 484.
       const t=r(480,484,b),z=ease(480.21,483.88,b),sweep=sin(PI*t)**2;
       const eye=V(.378*sweep,.58-.012*z,.104*sweep).applyMatrix4(boat.matrixWorld);
-      shot(eye,-.52+.231*t+.21*sweep,.22+.195*sin(PI*t)-.14*t,
-        5.4+.65*z-.9*sweep,42,.5-.017*t,.464,-.105+.175*t);
-      light(-.16+.19*t,.12,.075);
-      u.aperture.value=.004;
-    }else if(b<488){
-      // From a low three-quarter view the paper catches the last rays, and
-      // for the first time the red full stop is in free fall above the boat.
-      const t=r(484,488,b);
-      shot(V(.01,4.48-2.19*t,0),-.46+.39*t,.02+.209*t,11.62-.63*t,42,.45+.071*t,.429+.036*t,.091-.133*t);
-      light(.491-.168*t,.135,.062);
-      u.aperture.value=.0013;
+      const q=ease(482.14,484,b),d=(b-484)/4;
+      const mix=(a:number,c:number)=>a+(c-a)*q;
+      eye.lerp(V(.01,4.48-2.19*d,0),q);
+      shot(eye,mix(-.52+.231*t+.21*sweep,-.46+.39*d),mix(.22+.195*sin(PI*t)-.14*t,.02+.209*d),
+        (5.4+.65*z-.9*sweep)**(1-q)*(11.62-.63*d)**q,42,
+        mix(.5-.017*t,.45+.071*d),mix(.464,.429+.036*d),mix(-.105+.175*t,.091-.133*d));
+      light(mix(-.16+.19*t,.491-.168*d),mix(.12,.135),mix(.075,.062));
+      u.aperture.value=mix(.004,.0013);
     }else if(b<492){
       const t=r(488,492,b);
       // Carry the sunset and horizon past the splash. Follow the ball down.

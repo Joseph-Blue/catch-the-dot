@@ -128,7 +128,8 @@ export function makeLine(s:Studio){
  const starts=[51,55].map(id=>[...lyrics[id].words,...lyrics[id+1].words].map(([t])=>beatAt(t)));
  const pitch=(i:number)=>i>=8?.48:.81;
 
- function draw(f:FrameState){
+ const peel=new T.Plane();
+ function draw(f:FrameState,unwind=0){
   const b=f.beat,again=b>=424,t=b-(again?424:408),table=starts[+again];
   const xAt=(i:number)=>pitch(i)*(i>=8?i-10.5:(i%4)-1.5)*(again?-1:1);
   const i=Math.max(0,table.findLastIndex(s=>s<=b));
@@ -169,8 +170,12 @@ export function makeLine(s:Studio){
     m.position.set(lerp(xAt(i),x,1-a),.48+(hop*.85+lift)*(1-a),z-.24*a+drift*a);
     m.scale.setScalar(hop*(1-a));m.visible=abs(xAt(i)-x)>.54;
   });
-  turnDrive(advance*tapePitch);
-  roller.rotation.x=advance*tapePitch/1.113;
+  const feed=advance*tapePitch;
+  turnDrive(feed);
+  // The drum travels down the moving belt on the last hop. Correct for the
+  // near/far depth ratio to keep its projected speed even as it approaches.
+  swivels.position.z=10.26*unwind/(.54+.46*unwind);
+  roller.rotation.x=(unwind?swivels.position.z-feed:feed)/1.113;
   wing.visible=again;
   for(let j=0;j<tabs.length;j++){
    const tab=tabs[j],pos=mod(j+advance,taps.length)-10;
@@ -217,6 +222,14 @@ export function makeLine(s:Studio){
    target[2]+radius*cos(tilt)*cos(pan)
   ];
   s.aim(eye,target,again?46:42,roll,.89,0);
+  if(unwind){
+   // The folded reverse opens along the far tangent of the drum. Cut the
+   // backing and its gear train along that same sightline, even on a roll.
+   const y=roller.position.y,z=roller.position.z+swivels.position.z;
+   const pitch=Math.atan2(eye[2]-z,eye[1]-y)+Math.asin(1.13/Math.hypot(eye[1]-y,eye[2]-z));
+   peel.normal.set(0,-sin(pitch),cos(pitch));
+   peel.constant=sin(pitch)*eye[1]-cos(pitch)*eye[2];
+  }
  }
- return {base,draw,ball};
+ return {base,draw,ball,peel};
 }

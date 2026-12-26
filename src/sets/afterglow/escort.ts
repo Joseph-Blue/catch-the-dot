@@ -96,6 +96,7 @@ export function escort(flock:T.InstancedMesh,cam:T.PerspectiveCamera,t:number):v
   if(!chase)return;
   const {p,mix}=formation(t);
   const dt=t-turns[0];
+  const approach=ease(turns[0],229.42,t)*(1-ease(238.36,turns[4],t));
   function place(i:number,x:number,y:number,span:number,yaw:number,dip:number,roll:number){
     const dx=(2*x-1+projection[8])/projection[0],dy=(1-2*y+projection[9])/projection[5];
     const physical=(i<2?.69:i<4?.47:.34)*mix(1,.8,1,1);
@@ -107,7 +108,7 @@ export function escort(flock:T.InstancedMesh,cam:T.PerspectiveCamera,t:number):v
     right.crossVectors(up,toward).normalize();
     top.crossVectors(toward,right);
     bearing.makeRotationFromEuler(spin.set(dip,yaw,roll,'XYZ'));
-    frame.makeBasis(right,top,toward).multiply(bearing).scale(scale.setScalar(physical));
+    frame.makeBasis(right,top,toward).multiply(bearing).scale(scale.setScalar(physical*Math.max(.0001,approach)));
     frame.setPosition(pos).premultiply(cam.matrixWorld);
     flock.setMatrixAt(last+i,frame);
   }
