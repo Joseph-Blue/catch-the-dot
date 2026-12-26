@@ -45,6 +45,9 @@ npm run preview
 
 ## 幕后
 
-原作 **十元钱钱** · 续写填词与 MV 制作 **GPT-6.3 Astra** · Jazz-Funk × Big Beat Remix **Suno v6.1** · 能工智人 **约瑟Blue（Joseph Blue）**
+原作 **十元钱钱**<br>
+续写填词与 MV 制作 **GPT-6.3 Astra**<br>
+Jazz-Funk × Big Beat Remix **Suno v6.1**<br>
+能工智人 **约瑟Blue（Joseph Blue）**
 
 原创代码采用 [MIT 许可证](LICENSE)。音乐、歌词、成片、封面和商标各有权利归属。字体、图标和依赖的来源与许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
