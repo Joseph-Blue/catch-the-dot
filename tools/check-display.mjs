@@ -176,11 +176,11 @@ try {
   }
   await p.setViewport({width:1200,height:760});
   await p.goto(base+'?live&w=960&t=4.125',{waitUntil:'domcontentloaded'});
-  await p.waitForFunction(()=>window.film && movie.hidden && !stage.hidden && stage.height===540);
+  await p.waitForFunction(()=>window.film && movie.hidden && !stage.hidden && stage.height===540 && !stage.hasAttribute('aria-busy') && msg.hidden);
   await click('#settings'); await select(720);
   await p.waitForFunction(()=>stage.height===720 && qualityRow.hidden);
   await select(30); await select(540);
-  await p.waitForFunction(()=>stage.height===540 && settingsInfo.textContent.includes('30 FPS') && msg.hidden);
+  await p.waitForFunction(()=>stage.height===540 && settingsInfo.textContent.includes('30 FPS') && !stage.hasAttribute('aria-busy') && msg.hidden);
   await key('Escape');
   await key('Space');
   await meter(30);

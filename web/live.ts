@@ -3,15 +3,17 @@ import {frameMeter} from './meter';
 import {bindPanels} from './panels';
 import {buildSources} from './sources';
 import {chapters, getChapter} from '../src/chapters';
-import {edition, createFilm} from '../src/engine';
+import {edition} from '../src/engine';
+import {createPreview} from './preview';
 import {AUDIO_DURATION, clamp, DURATION, FPS, FRAMES} from '../src/time';
-import {wave} from '../src/data/features.json';
+import {createWaveform} from './waveform';
 import {version} from '../package.json';
 
 declare const __WEB_NOTICES__:string;
 
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
-const player = $('player'), screen = $('screen'), stage = $<HTMLCanvasElement>('stage');
+const player = $('player'), screen = $('screen');
+let stage = $<HTMLCanvasElement>('stage');
 const movie = $<HTMLVideoElement>('movie'), audio = $<HTMLAudioElement>('audio');
 const cc = $('cc'), held = $<HTMLCanvasElement>('held'), download = $<HTMLAnchorElement>('download');
 const progress = $<HTMLCanvasElement>('progress'), select = $<HTMLSelectElement>('chapters');
@@ -30,7 +32,7 @@ const display=displayChoices(isFilm,status.media??[],hasClean,()=>{
 });
 if(!isFilm && Number(params.get('w')))display.customWidth(clamp(Math.round(Number(params.get('w'))/16)*16,320,3840));
 const step=()=>FPS/display.rate;
-let film:Awaited<ReturnType<typeof createFilm>> | undefined;
+let film:Awaited<ReturnType<typeof createPreview>> | undefined;
 let original = params.has('original');
 let noticeTimer = 0;
 function notice(text:string, ms=0) {
@@ -77,59 +79,63 @@ let tail:{time:number,start:number|null,rate:number}|null=null;
 const position = () => !tail ? media.currentTime : tail.start===null ? tail.time :
   Math.min(DURATION,tail.time+(performance.now()-tail.start)*tail.rate/1000);
 const isPlaying = () => tail ? tail.start!==null : !media.paused;
+// The audio clock must not run ahead while the first WebGL set compiles.
+let playWhenReady=false;
+const wantsPlayback=()=>playWhenReady || isPlaying();
 function setTail(time:number,running:boolean) {
   tail={time,start:running ? performance.now() : null,rate:audio.playbackRate};
   onPlayback();
 }
 function pause() {
+  if(playWhenReady){
+    playWhenReady=false;
+    icon(play,'M6 3L21 12L6 21Z','播放');
+  }
   if(!tail) media.pause();
   else if(isPlaying()) setTail(position(),false);
 }
 let lastFrame = -1, lastChapter = -1, raf = 0;
+const paintWaveform=createWaveform(progress);
 function drawProgress(t:number) {
-  const dpr = devicePixelRatio || 1;
-  const w = Math.round(progress.clientWidth*dpr), h = Math.round(progress.clientHeight*dpr);
-  if(!w || !h) return;
-  if(w!==progress.width || h!==progress.height) { progress.width = w; progress.height = h }
-  const ctx = progress.getContext('2d')!;
-  ctx.clearRect(0,0,w,h);
-  const n = Math.min(wave.length,Math.floor(w/(3*dpr)));
-  for(let i=0;i<n;i++) {
-    const a = .12+.75*(wave[Math.floor(i/n*DURATION/AUDIO_DURATION*wave.length)] ?? 0);
-    ctx.fillStyle = i/n<=t/DURATION ? '#ff5943' : '#605f6a';
-    ctx.fillRect(w*i/n,h*(.5-.5*a),Math.max(1,w/n*.64),h*a);
+  paintWaveform(t,clock(t)+' '+chapterLabel(getChapter(t)));
+}
+function displayFrame(f:number,force=false) {
+  const time=f/FPS,index=getChapter(time),stamp=clock(time);
+  if(index!==lastChapter || force) { select.selectedIndex=index; lastChapter=index }
+  if($('stamp').textContent!==stamp)$('stamp').textContent=stamp;
+  if(lastFrame!==f || force)$('frames').textContent=frameLabel(f);
+  lastFrame=f;
+  paintWaveform(time,stamp+' '+chapterLabel(index));
+  if(tail) saved('position',f>=FRAMES-step() ? 0 : time);
+}
+function painted(f:number) {
+  if(stage.hidden)return;
+  stage.removeAttribute('aria-busy');
+  if(msg.textContent==='载入中…')notice('');
+  if(lastFrame!==f && isPlaying()&&!document.hidden)meter.paint();
+  displayFrame(f,lastFrame===f);
+  if(playWhenReady){
+    playWhenReady=false;
+    resume();
   }
-  ctx.fillStyle = '#bab8b1';
-  for(const [s] of chapters) ctx.fillRect(s/DURATION*w,0,dpr,h*.13);
-  ctx.fillStyle = '#fff3dd';
-  ctx.fillRect(Math.min(w-2*dpr,t/DURATION*w),0,dpr*1.7,h);
-  progress.setAttribute('aria-valuenow',String(Math.round(t/DURATION*100)));
-  progress.setAttribute('aria-valuetext',clock(t)+' '+chapterLabel(getChapter(t)));
 }
 function draw(t=position(), force=false) {
   // A 30 fps stream holds each even-numbered 60 fps frame for two ticks.
   const f = Math.floor(frameAt(t)/step())*step();
-  if(!force && lastFrame===f) return;
-  const time = f/FPS;
+  if(stage.hidden) {
+    if(force || lastFrame!==f)displayFrame(f,force);
+    return;
+  }
+  if(!film)return;
   try {
-    if(!stage.hidden && film) {
-      film.draw(time,captions);
-      if(isPlaying()&&!document.hidden)meter.paint();
-    }
+    if(force || (!isPlaying() && f!==lastFrame))stage.setAttribute('aria-busy','true');
+    film.request(f,captions,step(),isPlaying(),force);
   }
   catch(err) {
     pause();
     notice('实时画面加载失败，请刷新重试。');
     console.error(err);
-    return;
   }
-  lastFrame = f;
-  const index = getChapter(time);
-  if(index!==lastChapter || force) { select.selectedIndex = index; lastChapter = index }
-  $('stamp').textContent = clock(time);
-  $('frames').textContent = frameLabel(f);
-  drawProgress(time);
-  if(tail) saved('position',f>=FRAMES-step() ? 0 : time);
 }
 
 // In film mode only the optional original track needs a second decoder.
@@ -241,13 +247,21 @@ function onPlayback() {
   }
 }
 function resume() {
+  if(!isFilm && lastFrame<0){
+    playWhenReady=true;
+    icon(play,'M5 4h5v16H5zm9 0h5v16h-5z','暂停');
+    return;
+  }
   if(tail) { setTail(position(),true); return }
   media.play().catch(err => {
-    if(err.name!=='AbortError' && !media.error) notice('请点击播放按钮重试',2500);
+    if(err.name!=='AbortError' && !media.error) {
+      icon(play,'M6 3L21 12L6 21Z','播放');
+      notice('请点击播放按钮重试',2500);
+    }
   });
 }
 function toggle() {
-  if(isPlaying()) { pause(); return }
+  if(wantsPlayback()) { pause(); return }
   if(frameAt(position())>=FRAMES-step()) seek(0);
   resume();
 }
@@ -286,8 +300,18 @@ function pictureReady() {
   held.hidden=true;
   if(!movie.hidden) notice('');
 }
-let liveReady:ReturnType<typeof createFilm>|undefined;
-let selection=0;
+let liveReady:ReturnType<typeof createPreview>|undefined;
+let selection=0,forceMain=false;
+function useMainThread(err:unknown) {
+  console.warn('浏览器无法在后台绘制，改用主线程预览。',err);
+  forceMain=true;
+  film=liveReady=undefined;
+  // Once a canvas has a bitmap renderer it cannot also own a WebGL context.
+  const fresh=stage.cloneNode(false) as HTMLCanvasElement;
+  stage.replaceWith(fresh);
+  stage=fresh;
+  void showVersion();
+}
 async function showVersion() {
   const request=++selection, live=!isFilm || (!captions && !hasClean);
   cc.setAttribute('aria-pressed',String(captions));
@@ -303,17 +327,17 @@ async function showVersion() {
   // can keep its movie as the clock and use the renderer for the clean view.
   if(isFilm) loadMovie(display.src(live||captions));
   if(live) {
-    if(liveReady && stage.width!==display.width){
-      const old=await liveReady;
-      if(request!==selection)return;
-      old.dispose(); film=undefined; liveReady=undefined;
-    }
-    if(!liveReady) {
-      stage.width=display.width;
-      stage.height=stage.width*9/16;
-      liveReady=createFilm(stage,'/');
-    }
     try {
+      if(liveReady && stage.width!==display.width){
+        const old=await liveReady;
+        if(request!==selection)return;
+        old.dispose(); film=undefined; liveReady=undefined;
+      }
+      if(!liveReady) {
+        stage.width=display.width;
+        stage.height=stage.width*9/16;
+        liveReady=createPreview(stage,painted,useMainThread,forceMain);
+      }
       const next=await liveReady;
       if(request!==selection)return;
       film=next;
@@ -321,25 +345,28 @@ async function showVersion() {
     }
     catch(err) {
       if(request!==selection) return;
+      film=liveReady=undefined;
       console.error(err);
       if(isFilm) {
         captions=true;
         saveCaptions();
         await showVersion();
         notice('无字幕版暂未就绪，已切回成片',2400);
-      } else notice('无法启动 3D 画面，请启用浏览器硬件加速后刷新。');
+      } else {
+        pause();
+        notice('无法启动 3D 画面，请启用浏览器硬件加速后刷新。');
+      }
       return;
     }
     if(request!==selection) return;
     held.hidden=true;
-    notice('');
-  }
+  }else film?.suspend();
   if(stage.hidden===live)meter.reset();
   stage.hidden=!live;
   movie.hidden=live;
   if(!live) pictureReady();
   // Initial startup seeks to restore below. Do not build frame zero first.
-  if(lastFrame>=0) draw(position(),true);
+  if(lastFrame>=0 || request>1) draw(position(),true);
 }
 function saveCaptions() {
   saved('mv-captions',Number(captions));
@@ -494,7 +521,7 @@ function point(e:PointerEvent) {
 progress.onpointerdown=e=>{
   if(e.button!==0 || dragId!==null) return;
   dragId=e.pointerId;
-  continuePlaying=isPlaying();
+  continuePlaying=wantsPlayback();
   pause();
   progress.setPointerCapture(e.pointerId);
   seek(point(e));
@@ -569,5 +596,5 @@ sources.addEventListener('toggle',()=>{
   if(sources.open) buildSources($('references'));
   else $('references').replaceChildren();
 });
-bindPanels(isPlaying,pause,resume);
+bindPanels(wantsPlayback,pause,resume);
 (window as any).film = film ?? null;

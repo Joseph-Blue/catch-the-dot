@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {makeCanvas} from '../../preview';
 import {box, dot, line, plain, type Ctx} from '../../art/draw';
 import {offer} from '../defense/copy';
 
@@ -35,7 +36,7 @@ export function reverseInk(c:Ctx){
 // This is a UV ink layer, laid on the uncreased stock. It follows all four
 // hinges and the final valley fold. Its margins expose the original tape.
 export function manifestInk(){
-  const page=document.createElement('canvas');
+  const page=makeCanvas();
   page.width=2080;page.height=1200;
   const c=page.getContext('2d')!;
   c.scale(1.2,1.2);

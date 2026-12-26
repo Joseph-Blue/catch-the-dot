@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {makeCanvas,isPreview} from '../../preview';
 import {Studio,box,mesh,group,paint,flat,texture,dome,weld,lerp3,XYZ} from '../vinyl/studio';
 import {arc,clamp,frac,idxAt,lerp,lyrics,ramp,smooth,TAU} from '../../time';
 import {at,dot,ink,red,plain,spark,white,Ctx} from '../../art/draw';
@@ -136,12 +137,42 @@ function rectangle(c:Ctx,x:number,y:number,w:number,h:number,bg:string,raised=tr
  c.fillStyle=raised?slate:black;c.fillRect(x+d,y+d,w-2*d,h-2*d);
  c.fillStyle=bg;c.fillRect(x+2*d,y+2*d,w-4*d,h-4*d)
 }
-function screen(s:Studio,root:T.Group){
+// Dynamic canvas uploads to sRGB can force a CPU round trip. Upload to an
+// ordinary RGBA8 sampler, then feed the same sRGB mip chain through a 1:1
+// GPU pass. The sampler on the angled screen still uses linear-light filtering.
+function dialogMap(renderer:T.WebGLRenderer,label:HTMLCanvasElement){
+ const source=new T.CanvasTexture(label);
+ if(!isPreview(renderer)){
+  source.anisotropy=4;source.colorSpace=T.SRGBColorSpace;
+  return {map:source,update(){source.needsUpdate=true},dispose(){}};
+ }
+ source.generateMipmaps=false;source.minFilter=T.NearestFilter;
+ const target=new T.WebGLRenderTarget(label.width,label.height,{
+  colorSpace:T.SRGBColorSpace,anisotropy:4,generateMipmaps:true,
+  minFilter:T.LinearMipmapLinearFilter,depthBuffer:false,
+ });
+ const camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
+ const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms:{page:{value:source}},depthTest:false,depthWrite:false,
+  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:'uniform sampler2D page; void main(){gl_FragColor=sRGBTransferEOTF(texelFetch(page,ivec2(gl_FragCoord.xy),0));}',
+ }));
+ pass.frustumCulled=false;
+ return {map:target.texture,update(){
+  source.needsUpdate=true;
+  const previous=renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  try{renderer.render(pass,camera)}finally{renderer.setRenderTarget(previous)}
+ },dispose(){
+  pass.geometry.dispose();pass.material.dispose();source.dispose();target.dispose();
+ }};
+}
+function screen(s:Studio,root:T.Group,renderer:T.WebGLRenderer){
  box(root,s.ebony,[.086,-.099,-.202],[12.04,6.52,.276],.072);
  box(root,paint('#dae3e8'),[0,0,-.133],[12,6.5,.246],.054);
- const label=document.createElement('canvas');label.width=2400;label.height=1300;
- const c=label.getContext('2d')!,tex=new T.CanvasTexture(label);tex.anisotropy=4;tex.colorSpace=T.SRGBColorSpace;
- const face=new T.MeshBasicMaterial({map:tex});
+ const label=makeCanvas();label.width=2400;label.height=1300;
+ const c=label.getContext('2d')!,dialog=dialogMap(renderer,label);
+ const face=new T.MeshBasicMaterial({map:dialog.map});
  const board=mesh(root,new T.PlaneGeometry(12,6.5),face,0,0,.003);board.castShadow=false;
  const log=landingLog(s,root);
  const cloud=group(root,4.7,-2.2,.048);
@@ -202,7 +233,7 @@ function screen(s:Studio,root:T.Group){
   if(b>=23&&b<=29.8){
    for(let j=0;j<7;j++){c.fillStyle=j%2?navy:light;c.fillRect(680+88*(j+frac(b*.93)),422,48,6)}
   }
-  tex.needsUpdate=true;
+  dialog.update();
   const time=smooth(19.5,23.3,b);
   cloud.position.set(7.5-3.25*time+.56*Math.sin(b*1.43)*(1-smooth(28,30,b)),-4.3+2.08*time+.437*Math.cos(b*1.18)*(1-smooth(28,30,b)),.15+.24*(1-click));
   // The 99% stall gives way as soon as the user asks for a clarification.
@@ -212,13 +243,13 @@ function screen(s:Studio,root:T.Group){
   cloud.position.y=lerp(cloud.position.y,-2.65+.176*strike,hover);
   cloud.scale.setScalar(.98-click*.1);
  };
- return art;
+ return {draw:art,dispose:dialog.dispose};
 }
 
 export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
  const s=new Studio(renderer),w=group(s.world),desk=group(w),sky=retroClouds(w);
  s.world.environmentIntensity=.46;s.key.position.set(-4.5,7,8.8);s.rim.position.set(3.7,3,8);
- const view=screen(s,desk),computer=computerWorld(s,w);
+ const view=screen(s,desk,renderer),computer=computerWorld(s,w);
  const a=folder(s,desk,-1),b=folder(s,desk,1);
  const pageMap=texture(768,stampPage,960);
  const paper=new T.MeshStandardMaterial({map:pageMap,roughness:.83,side:T.DoubleSide});
@@ -273,7 +304,7 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   const hinge=reset?p+((turn<0?0:1)-smooth(-.22,.22,turn)):p;
   a(t,1-hinge,high,!windowMove);b(t,hinge,high,!windowMove);
   desk.visible=t<34.01;
-  if(desk.visible)view(f);
+  if(desk.visible)view.draw(f);
   for(let j=0;j<files.length;j++){
    // Let trailing pages reach the receiver before reusing them. After
    // the glider ride only Dot's letter remains, completing at 100%.
@@ -358,5 +389,5 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   if(windowMove)handoff.compose(ruby,windowMove);
   s.draw(renderer,f);
  }
- return {draw,dispose(){handoff.dispose();s.dispose()}}
+ return {draw,dispose(){handoff.dispose();view.dispose();s.dispose()}}
 }

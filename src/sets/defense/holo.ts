@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {makeCanvas} from '../../preview';
 import {font, spark, line, type Ctx} from '../../art/draw';
 import {clamp, smooth} from '../../time';
 import type {FrameState} from '../../types';
@@ -11,7 +12,7 @@ type Projection = {id:string,tone?:'cyan'|'amber'} & (
 // Print the light mask once. The shield floats in a different focal plane
 // from the letters. The glint and the aperture are driven by film time.
 function ink(w:number,h:number,draw:(c:Ctx)=>void){
-  const sheet=document.createElement('canvas');
+  const sheet=makeCanvas();
   sheet.width=Math.ceil(w*1.5);
   sheet.height=Math.ceil(h*1.5);
   const c=sheet.getContext('2d')!;

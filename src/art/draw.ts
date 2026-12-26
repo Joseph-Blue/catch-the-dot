@@ -6,7 +6,8 @@ let fontsLoaded:Promise<void>|null=null;
 export function loadFonts(base:string){
  return fontsLoaded??=Promise.all([['Block','900'],['Page','600']].map(async([name,weight])=>{
  const font=new FontFace(name,'url("'+base+'fonts/'+name+'.woff2")',{weight,display:'block'});
- document.fonts.add(await font.load());
+ const fonts=typeof document==='undefined'?(globalThis as unknown as {fonts:FontFaceSet}).fonts:document.fonts;
+ fonts.add(await font.load());
  })).then(()=>{});
 }
 export const font=(size:number,kind='Block')=>kind==='mono'?'bold '+size+'px "Source Code Pro","Liberation Mono",monospace':kind==='Page'?'600 '+size+'px Page,"Noto Serif CJK SC",serif':'900 '+size+'px Block,"Noto Sans CJK SC",sans-serif';

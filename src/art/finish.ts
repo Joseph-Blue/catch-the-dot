@@ -1,8 +1,9 @@
 import * as T from 'three';
+import {makeCanvas} from '../preview';
 import type {FrameState} from '../types';
 export function finish(renderer:T.WebGLRenderer,width:number,height:number){
  const frame=new T.FramebufferTexture(width,height);frame.magFilter=frame.minFilter=T.LinearFilter;
- const overlay=document.createElement('canvas');overlay.width=width;overlay.height=height;
+ const overlay=makeCanvas();overlay.width=width;overlay.height=height;
  const c=overlay.getContext('2d',{alpha:true,willReadFrequently:false})!;
  const layer=new T.CanvasTexture(overlay);layer.minFilter=layer.magFilter=T.LinearFilter;layer.generateMipmaps=false;
  const view=new T.OrthographicCamera(-1,1,1,-1,0,2);

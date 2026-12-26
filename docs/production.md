@@ -52,6 +52,12 @@ npm.cmd run preview
 - 播放器用时间和编号标记段落，进度条提示与读屏文本保持一致。编辑时仍可在 [chapters.ts](../src/chapters.ts) 查看完整段名。30 fps 下会定位到该段的首个可显示帧。
 - [关于 Catch the Dot](http://localhost:7522/2178/about) 收录封面、署名、版本号、图标来源和软件许可。片中资料默认收起，观后可展开「片中数据与出处」。桌面控制栏与关于页共用 `package.json` 的版本号，当前播放参数见设置面板。
 
+### 实时预览和成片有什么区别
+
+播放器右上角显示「实时预览 · Three.js」时，浏览器边播放音乐边绘制画面。支持后台 WebGL 的浏览器可以提前画好接下来的一小段，配置允许时还会提前准备下一场景。拖动、暂停和切换字幕时，播放器按新的位置和字幕状态取帧。帧号旁的 FPS 只统计交给播放器显示的画面，提前画好的帧不计入。
+
+预览使用当前设置里的分辨率和目标帧率。浏览器无法在后台绘制时会回到主线程。首次打开需要给字体和场景留一点加载时间。想看已经渲染好的视频时，把两支母版放进 `out/`，从[默认入口](http://localhost:7522/2178)进入即可。
+
 ### 授权与来源
 
 本项目原创代码采用 [MIT 许可证](../LICENSE)。音乐、歌词、成片、封面、商标与第三方素材另有权利归属。Noto 字体子集适用 [SIL OFL 1.1](../public/fonts/OFL.txt)，Remotion 适用其独立许可。分发前请查看[图标、字体与依赖声明](../THIRD_PARTY_NOTICES.md)。
@@ -223,6 +229,19 @@ node tools/publish.mjs
 ```
 
 播放器测试在本机独立端口运行，检查暂停、全屏、换源、逐帧定位、连续开关字幕、窄屏布局以及没有成片时的实时预览。图像记录写入 `.work/player-test/`。网页的两支高清 1080p60 直接引用母版，其余 22 个 MP4 存放在 `out/media/`。播放服务启动后执行 `node tools/check-display.mjs`，可检查画质、帧率、全屏隐藏、关于页和移动端布局。
+
+### 导出 4K 视频和封面
+
+在工程根目录准备好 `.work/` 和 `out/` 两个目录。需要 FFmpeg。下面第一条命令在终端显示 Remotion 的渲染进度，生成无声的 3840 × 2160、60 fps 画面。等它正常结束后再执行第二条，将增响版音轨直接封装进去。音轨比画面略短，请保留完整片尾。
+
+```sh
+npx remotion render src/index.ts MV-4K .work/MV-4K.mp4 --muted --codec=h264 --crf=16
+ffmpeg -n -i .work/MV-4K.mp4 -i public/audio/master.m4a -map 0:v:0 -map 1:a:0 -c copy -movflags +faststart "out/稳稳地接住你 - MV-4K-60fps.mp4"
+```
+
+要导出无字幕版，把合成名换成 `Clean-4K`，并为中间文件和输出文件另取名字。只想换音轨时，保留第一步的画面，调整第二条命令的音频输入和输出文件名即可。
+
+网页和项目首页使用 `public/cover.webp`。运行 `node tools/poster/export.mjs` 可从[封面源码](../tools/poster/shot.ts)单独导出 4K 原图，保存到 `out/稳稳地接住你 - 封面.jpg`。
 
 ## 本地交付
 

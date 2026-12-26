@@ -66,7 +66,7 @@ if(process.platform==='win32'){
 }else await symlink(base+'/public',dir+'/public','dir');
 await stageMovie(base+'/out/'+normal,dir+'/out/'+normal);
 await stageMovie(cleanSrc,dir+'/out/'+clean);
-await build({...webBuildOptions,entryPoints:['web/live.ts'],outfile:dir+'/.work/live/live.js'});
+await build({...webBuildOptions,entryPoints:['web/entry.ts'],outfile:dir+'/.work/live/live.js'});
 server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','inherit'],env:{...process.env,PORT:String(port)},cwd:dir});
 await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('test server stopped')})]);
 const index=await (await fetch(url+'/')).text();
@@ -95,7 +95,7 @@ const size=(width,height)=>page.setViewport({width,height,deviceScaleFactor:1});
 const key=k=>page.keyboard.press(k);
 const click=s=>page.click('#'+s);
 const waitReady=()=>page.waitForFunction(()=>window.film!==undefined&&cc.hidden===false&&held.hidden&&
-    (movie.hidden?stage.width>0:movie.readyState>=2&&!movie.seeking)&&msg.hidden);
+    (movie.hidden?stage.width>0 && !stage.hasAttribute('aria-busy'):movie.readyState>=2&&!movie.seeking)&&msg.hidden);
 const open=async q=>{await page.goto(url+'/'+q,{waitUntil:'domcontentloaded'});await waitReady()};
 const shot=label=>page.screenshot({path:own+label+'.jpg',quality:90});
 const value=()=>page.evaluate(()=>{
@@ -227,6 +227,44 @@ for(const [w,h] of [[390,844],[320,568],[360,740],[550,716],[551,741],[667,375],
  await page.evaluate(()=>update.hidden=true)
 }
 await size(1280,800);
+// Simulate a slow first frame. A click during compilation must queue play
+// without skipping the opening, and a second click should cancel it.
+const delayWorker=await page.evaluateOnNewDocument(()=>{
+ if(typeof Worker==='undefined')return;
+ const send=Worker.prototype.postMessage,pending=[];
+ Worker.prototype.postMessage=function(...args){pending.push(()=>send.apply(this,args))};
+ window.releaseFrames=()=>{Worker.prototype.postMessage=send;pending.forEach(f=>f())};
+});
+await page.goto(url+'/?live&t=0&w=960&cc=1',{waitUntil:'domcontentloaded'});
+await page.waitForFunction(()=>window.film && !cc.hidden);
+if(await page.evaluate(()=>window.film.worker)){
+ await key('Space');
+ assert.equal(await page.evaluate(()=>audio.paused && audio.currentTime===0 && play.getAttribute('aria-label')==='暂停'),true);
+ await key('Space');
+ assert.equal(await page.evaluate(()=>audio.paused && play.getAttribute('aria-label')==='播放'),true);
+ await key('Space');
+ await page.evaluate(()=>window.releaseFrames());
+ await waitReady();
+ await page.waitForFunction(()=>!audio.paused && audio.currentTime>.1);
+ await key('Space');
+ await expect('live early play',{paused:true});
+}
+await page.removeScriptToEvaluateOnNewDocument(delayWorker.identifier);
+// Reuse a live dialog across seeks. A stale texture still shows the right
+// frame number, so compare the actual pixels with a cold, main-thread draw.
+await open('?live&t=95.5&w=960&cc=1');
+const coldDialog=await capture();
+await page.evaluate(()=>{audio.currentTime=96.5});
+await page.waitForFunction(label=>document.getElementById('frames').textContent===label&&!audio.seeking,{},at(96.5));
+const updatedDialog=await capture();
+assert.ok(compare(coldDialog,updatedDialog)>1,'dialog did not move');
+const hideWorker=await page.evaluateOnNewDocument(()=>{Object.defineProperty(window,'Worker',{value:undefined})});
+await open('?live&t=96.5&w=960&cc=1');
+assert.equal(await page.evaluate(()=>window.film.worker),false);
+const dialogDelta=compare(updatedDialog,await capture());
+assert.ok(dialogDelta<.5,'dialog pixels differ from direct draw: '+dialogDelta);
+await page.removeScriptToEvaluateOnNewDocument(hideWorker.identifier);
+console.log('Live texture and main-thread fallback',dialogDelta);
 await open('2178/?t=206.5&cc=1&live&w=960');
 await expect('live',{src:'',frame:at(206.5),visible:false,isCc:true,paused:true});await shot('liveon');
 const before=await capture();

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {markPreview} from './preview';
 import {frameState,clamp,DURATION,smooth} from './time';
 import type {SetFactory,SetInstance} from './types';
 import {finish} from './art/finish';
@@ -45,10 +46,11 @@ const factories:Record<string,SetFactory>={
  reprise:createReprise,caveat:createReprise,fineprint:createFineprint,
  launch:createLaunch,maybe:createLaunch,afterglow:createAfterglow,encore:createVinyl,
 };
-export async function createFilm(canvas:HTMLCanvasElement,base='/'){
+export async function createFilm(canvas:HTMLCanvasElement|OffscreenCanvas,base='/',preview=false){
  await loadFonts(base);
  const {width,height}=canvas;
- const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+ const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,preserveDrawingBuffer:!preview||typeof document!=='undefined',powerPreference:'high-performance'});
+ if(preview)markPreview(renderer);
  renderer.setSize(width,height,false);
  renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.NoToneMapping;

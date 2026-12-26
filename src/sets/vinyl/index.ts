@@ -1,5 +1,6 @@
 import type * as T from 'three';
 import type {FrameState,Orchestra} from '../../types';
+import {isPreview} from '../../preview';
 import {Studio,range} from './studio';
 import {beatTime,smooth} from '../../time';
 import {boothIn,drawRelay,drumsReady,grooveOut,spindleGate} from './relay';
@@ -8,7 +9,9 @@ import {makeBrass} from './brass';
 import {makeDeck} from './deck';
 import {makeDrums} from './drums';
 
-type Rig='brass'|'drums'|'deck';
+const rigs={deck:makeDeck,brass:makeBrass,drums:makeDrums};
+type Rig=keyof typeof rigs;
+type Stage=ReturnType<typeof rigs[Rig]>;
 type Cut=[start:number,end:number,rig:Rig,shot:string];
 
 // Absolute beat numbers follow the locally measured tempo map. Changes of lens,
@@ -36,7 +39,23 @@ const encore:Cut[]=[
 
 export function createVinyl(renderer:T.WebGLRenderer){
   const studio=new Studio(renderer);
-  const sets={deck:makeDeck(studio),brass:makeBrass(studio),drums:makeDrums(studio)};
+  const sets:Partial<Record<Rig,Stage>>={};
+  function get(rig:Rig){
+    return sets[rig]??=rigs[rig](studio);
+  }
+  // Offline renders retain the original construction order. At playback
+  // the overture never visits the deck, and a direct seek can start on any rig.
+  if(!isPreview(renderer)){get('deck');get('brass');get('drums');}
+  let shown:Stage|undefined;
+  function show(rig:Rig){
+    const active=get(rig);
+    if(shown!==active){
+      if(shown)shown.base.visible=false;
+      active.base.visible=true;
+      shown=active;
+    }
+    return active;
+  }
   const rear=orchestraView(studio,renderer);
   const gate=spindleGate(studio);
   const room=studio.world.background;
@@ -44,8 +63,7 @@ export function createVinyl(renderer:T.WebGLRenderer){
     gate.clear();
     studio.world.background=room;
     const drum=f.beat>47;
-    const group=drum?sets.drums:sets.brass;
-    for(const set of Object.values(sets))set.base.visible=set===group;
+    const group=show(drum?'drums':'brass');
     const state={...f,section:'overture'};
     group.draw(state,drum?'crane':'fanfare',drum?range(f.beat,50,56):range(f.beat,36,44));
     return rear.capture(state,group.dot);
@@ -54,35 +72,33 @@ export function createVinyl(renderer:T.WebGLRenderer){
     const b=f.beat;
     gate.clear();
     studio.world.background=room;
-    sets.deck.dot.renderOrder=0;
+    if(sets.deck)sets.deck.dot.renderOrder=0;
     if(sky){
       const state={...f,section:'scratch',local:f.t-beatTime(161)};
-      sets.brass.base.visible=sets.drums.base.visible=false;
-      sets.deck.base.visible=true;
-      sets.deck.draw(state,'cue',0);
+      const deck=show('deck');
+      deck.draw(state,'cue',0);
       const q=1-smooth(boothIn,161,b);
-      carryDot(studio,sets.deck.dot,sky,1-smooth(160.64,160.995,b),.986*q);
-      drawRelay(studio,renderer,f,sets.deck.dot,sky,1-smooth(159.71,160.88,b));
+      carryDot(studio,deck.dot,sky,1-smooth(160.64,160.995,b),.986*q);
+      drawRelay(studio,renderer,f,deck.dot,sky,1-smooth(159.71,160.88,b));
       return;
     }
     let stage:Orchestra|undefined;
     if(b>grooveOut&&b<192){
-      sets.deck.base.visible=sets.brass.base.visible=false;
-      sets.drums.base.visible=true;
-      sets.drums.draw(f,'run',(b-192)/4);
+      const drums=show('drums');
+      drums.draw(f,'run',(b-192)/4);
       if(b>=drumsReady){
         studio.draw(renderer,f);
         return;
       }
-      stage=rear.capture(f,sets.drums.dot);
+      stage=rear.capture(f,drums.dot);
     }
     const score=f.section==='overture'?overture:f.section==='scratch'?scratch:encore;
     const [start,end,rig,shot]=score.findLast(([a])=>b>=a)??score[0]!;
-    for(const [key,set] of Object.entries(sets))set.base.visible=rig===key;
-    sets[rig].draw(f,shot,range(b,start,end));
+    const group=show(rig);
+    group.draw(f,shot,range(b,start,end));
     if(stage){
-      gate.open(f,sets.deck.dot,stage);
-      drawRelay(studio,renderer,f,sets.deck.dot,stage,smooth(191.41,drumsReady,b));
+      gate.open(f,group.dot,stage);
+      drawRelay(studio,renderer,f,group.dot,stage,smooth(191.41,drumsReady,b));
     }else studio.draw(renderer,f);
   }
   return {draw,orchestra,dispose(){rear.dispose();studio.dispose()}};

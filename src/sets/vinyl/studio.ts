@@ -3,6 +3,7 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {FrameState} from '../../types';
+import {makeCanvas,isPreview} from '../../preview';
 
 export type XYZ = [number, number, number];
 export type XY = [number, number];
@@ -60,7 +61,7 @@ export function flat(color:string){
   return new T.MeshBasicMaterial({color});
 }
 export function texture(size:number,draw:(ctx:CanvasRenderingContext2D)=>void,h=size){
-  const plane=document.createElement('canvas');
+  const plane=makeCanvas();
   plane.width=size; plane.height=h;
   const c=plane.getContext('2d')!;
   c.scale(size/1000,h/1000);
@@ -142,6 +143,32 @@ function lightTent(){
   return map;
 }
 
+// The baked tent is immutable. Each world still rotates and lights it
+// independently, while studios on a different WebGL context get their own.
+const tents=new WeakMap<T.WebGLRenderer,{target:T.WebGLRenderTarget,users:number}>();
+function bakeTent(renderer:T.WebGLRenderer){
+  const source=lightTent(),bake=new T.PMREMGenerator(renderer);
+  try{return bake.fromEquirectangular(source)}
+  finally{source.dispose();bake.dispose()}
+}
+function acquireTent(renderer:T.WebGLRenderer){
+  if(!isPreview(renderer))return bakeTent(renderer);
+  let tent=tents.get(renderer);
+  if(!tent){
+    tent={target:bakeTent(renderer),users:0};
+    tents.set(renderer,tent);
+  }
+  tent.users++;
+  return tent.target;
+}
+function releaseTent(renderer:T.WebGLRenderer){
+  const tent=tents.get(renderer)!;
+  if(--tent.users===0){
+    tents.delete(renderer);
+    tent.target.dispose();
+  }
+}
+
 const frag=/*glsl*/`
 uniform sampler2D colorMap;
 uniform sampler2D depthMap;
@@ -219,10 +246,9 @@ export class Studio{
   bright=flat('#fff9dc');
   dotPaint=new T.MeshPhysicalMaterial({color:'#ff230b',roughness:.19,metalness:.17,clearcoat:1,clearcoatRoughness:.11});
   private eyes=cast(this.dotPaint);
-  constructor(renderer:T.WebGLRenderer){
-    const tent=lightTent(), bake=new T.PMREMGenerator(renderer);
-    this.env=bake.fromEquirectangular(tent);
-    tent.dispose(); bake.dispose();
+  private disposed=false;
+  constructor(private readonly renderer:T.WebGLRenderer){
+    this.env=acquireTent(renderer);
     this.world.background=new T.Color(milk);
     this.world.environment=this.env.texture;
     this.world.environmentIntensity=.52;
@@ -275,6 +301,8 @@ export class Studio{
     }
   }
   dispose(){
+    if(this.disposed)return;
+    this.disposed=true;
     const materials=new Set<T.Material>();
     const geometries=new Set<T.BufferGeometry>();
     const textures=new Set<T.Texture>();
@@ -288,7 +316,10 @@ export class Studio{
       }
     });
     materials.forEach(m=>m.dispose()); geometries.forEach(g=>g.dispose()); textures.forEach(t=>t.dispose());
-    this.env.dispose(); this.key.shadow.dispose(); this.target.dispose();
+    this.world.environment=null;
+    if(isPreview(this.renderer))releaseTent(this.renderer);
+    else this.env.dispose();
+    this.key.shadow.dispose(); this.target.dispose();
     this.screen.material.dispose(); this.screen.geometry.dispose();
   }
 }
