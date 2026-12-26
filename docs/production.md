@@ -230,7 +230,7 @@ node tools/publish.mjs
 
 播放器测试在本机独立端口运行，检查暂停、全屏、换源、逐帧定位、连续开关字幕、窄屏布局以及没有成片时的实时预览。图像记录写入 `.work/player-test/`。网页的两支高清 1080p60 直接引用母版，其余 22 个 MP4 存放在 `out/media/`。播放服务启动后执行 `node tools/check-display.mjs`，可检查画质、帧率、全屏隐藏、关于页和移动端布局。
 
-### 导出 4K 视频和封面
+### 导出 4K 视频
 
 在工程根目录准备好 `.work/` 和 `out/` 两个目录。需要 FFmpeg。下面第一条命令在终端显示 Remotion 的渲染进度，生成无声的 3840 × 2160、60 fps 画面。等它正常结束后再执行第二条，将增响版音轨直接封装进去。音轨比画面略短，请保留完整片尾。
 
@@ -241,7 +241,17 @@ ffmpeg -n -i .work/MV-4K.mp4 -i public/audio/master.m4a -map 0:v:0 -map 1:a:0 -c
 
 要导出无字幕版，把合成名换成 `Clean-4K`，并为中间文件和输出文件另取名字。只想换音轨时，保留第一步的画面，调整第二条命令的音频输入和输出文件名即可。
 
-网页和项目首页使用 `public/cover.webp`。运行 `node tools/poster/export.mjs` 可从[封面源码](../tools/poster/shot.ts)单独导出 4K 原图，保存到 `out/稳稳地接住你 - 封面.jpg`。
+### 导出封面
+
+网页和项目首页使用 [16:9 封面](../public/cover.webp)。需要投稿原图时，在装好依赖和 Chrome 的电脑上，从工程根目录运行下表中的一条命令即可。封面用 [Three.js 场景](../tools/poster/shot.ts) 单独渲染，无需先导出视频。
+
+| 构图 | 导出命令 | `out/` 下的文件 |
+| --- | --- | --- |
+| 16:9 · 3840 × 2160 | `node tools/poster/export.mjs` | `稳稳地接住你 - 封面.jpg` |
+| 4:3 · 3840 × 2880 | `node tools/poster/export.mjs --4x3` | `稳稳地接住你 - 封面-4x3.jpg` |
+| 4:3 · 1600 × 1200 | `node tools/poster/export.mjs --4x3 --small` | `稳稳地接住你 - 封面-4x3-1600.jpg` |
+
+两种比例各有一套[机位与标题位置](../tools/poster/layout.ts)。4:3 版给纸飞机留出了完整的翼展，背景机群和光轨也跟着重排。重复运行同一命令会替换同名图片。
 
 ## 本地交付
 

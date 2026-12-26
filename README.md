@@ -38,6 +38,7 @@ npm run preview
 | [场景与镜头](src/engine.ts) | 镜头怎么跟着小红走，场景怎么衔接 |
 | [节拍与歌词](src/time.ts) | 音乐、动作和字幕怎样对齐 |
 | [网页播放器](web/live.ts) | 播放、逐帧查看和音轨切换 |
+| [封面构图](tools/poster/layout.ts) | 给 16:9 和 4:3 分别摆好镜头与片名，按需[导出高清封面](docs/production.md#导出封面) |
 
 运行 `npm run studio` 可以在 Remotion Studio 里试镜头。想在播放器里看改动，运行 `npm run publish:preview`，再点网页右上角的「新版本 ↻」。
 

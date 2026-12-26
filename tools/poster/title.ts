@@ -5,12 +5,15 @@ import {TypeCase} from '../../src/sets/keys/type';
 import {overprint} from '../../src/sets/credits/composite';
 import {free,rng} from '../../src/sets/afterglow/helpers';
 import {spark} from '../../src/art/draw';
+import {classic,wide,type Layout} from './layout';
 
-export function title(renderer:T.WebGLRenderer,w:number,h:number){
+export function title(renderer:T.WebGLRenderer,w:number,h:number,layout:Layout){
+ const {height,titleX,titleY}=layout;
  const stage=new T.Scene();
- const camera=new T.PerspectiveCamera(33,16/9,250,4300);
+ const camera=new T.PerspectiveCamera(33,w/h,250,4300);
+ camera.zoom=wide.height/height;
  camera.position.z=540/Math.tan(camera.fov*Math.PI/360);
- camera.setViewOffset(w,h,(960-474)*w/1920,0,w,h);
+ camera.setViewOffset(w,h,(960-titleX)*w/1920,(height/2-titleY)*h/height,w,h);
  const type=new TypeCase(),over=overprint(),slate=new T.Group();
  stage.add(slate);
  slate.rotation.set(-.413,-.159,.123,'ZXY');
@@ -80,18 +83,20 @@ function flare(c:Ctx,x:number,y:number,r:number,tone='#fff4d3'){
  spark(c,0,0,r,tone,0,4,.093);
  c.restore();
 }
-export function imprint(c:Ctx){
+export function imprint(c:Ctx,layout:Layout){
+ const {height,heroX,heroY,zoom,titleX,titleY}=layout;
+ const compact=layout===classic;
  const roll=rng(2048);
  c.save(); c.globalCompositeOperation='lighter';
- for(let i=0;i<1324;i++){
-  const x=roll()*1920,y=roll()*1080,r=.25+1.55*roll()**8;
-  if(x>895&&x<1811&&y>120&&y<1010)continue;
+ for(let i=0;i<1324*height/1080;i++){
+  const x=roll()*1920,y=roll()*height,r=.25+1.55*roll()**8;
+  if(compact?x>827&&x<1835&&y>294&&y<1270:x>895&&x<1811&&y>120&&y<1010)continue;
   c.globalAlpha=.11+.35*roll(); c.fillStyle=roll()<.53?'#89ceff':'#ffbc81';
   c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();
  }
  c.restore();
  c.save();
- c.translate(451,171);
+ c.translate(titleX-23,titleY-369);
  c.rotate(-.119);
  c.transform(1,0,-.12,1,0,0);
  c.font='900 39px Block';
@@ -111,16 +116,26 @@ export function imprint(c:Ctx){
    c.restore();
  }
  c.restore();
+ // Keep the four specular glints registered to the eye and wing tips.
+ c.save();c.translate(heroX,heroY);c.scale(zoom,zoom);c.translate(-wide.heroX,-wide.heroY);
  flare(c,1130,250,15);
  flare(c,1295,329,32);
- flare(c,502,280,30);
- flare(c,119,601,19,'#ffdd86');
  flare(c,1812,658,24);
  flare(c,905,994,35,'#ffce67');
+ c.restore();
+ flare(c,titleX+28,titleY-260,30);
+ flare(c,titleX-355,titleY+61,19,'#ffdd86');
+ flare(c,62,319,12,'#beeaff');
+ if(compact){
+   flare(c,1682,203,21,'#ffeac1');
+   flare(c,524,1002,15,'#ffdda1');
+   flare(c,1139,1176,15,'#a9dcff');
+   flare(c,1403,1308,25,'#a9e8ff');
+   return;
+ }
  flare(c,1681,94,21,'#ffeac1');
  flare(c,697,936,15,'#ffdda1');
  flare(c,391,61,8,'#c1eaff');
- flare(c,62,319,12,'#beeaff');
  flare(c,1349,915,15,'#a9dcff');
  flare(c,1484,984,25,'#a9e8ff');
 }

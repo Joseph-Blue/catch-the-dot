@@ -1,26 +1,30 @@
 import {params,quad,type Atmosphere} from '../../src/sets/afterglow/helpers';
 import type * as T from 'three';
+import {wide,type Layout} from './layout';
 
 // Hold focus on the lead glider while the distant flight twists round
 // its vanishing point. All distances here are fractions of frame height.
-export function gate(u:Atmosphere,sky:T.Texture){
+export function gate(u:Atmosphere,sky:T.Texture,layout:Layout){
+ const {heroX,heroY,zoom,height}=layout;
+ const focal=wide.height*zoom;
+ const cx=(heroX+46.08*zoom)/1920,cy=1-(heroY-19.44*zoom)/height;
  return quad(`
   ${params}
   uniform sampler2D scene;
+  uniform vec2 center,lens;
   varying vec2 vUv;
   float rim(float d){
     float line=abs(d);
     return exp2(-580.*line)+.34*exp2(-105.*line)+.093*exp2(-24.*line);
   }
   void main(){
-   vec2 c=vec2(.764,.663);
-   vec2 p=(vUv-c)*vec2(1.77778,1.);
+   vec2 p=(vUv-center)*lens;
    float r=length(p),a=atan(p.y,p.x);
    vec3 raw=texture2D(scene,vUv).rgb;
    vec3 tail=vec3(0.);
    for(int i=0;i<24;i++){
      float k=(float(i)+.5)/24.;
-     vec2 uv=c+turn(p,-k*.046)*(1.-k*.023)*vec2(.5625,1.);
+     vec2 uv=center+turn(p,-k*.046)*(1.-k*.023)/lens;
      tail+=texture2D(scene,uv).rgb;
    }
    vec3 col=mix(raw,tail/24.,.61);
@@ -57,7 +61,7 @@ export function gate(u:Atmosphere,sky:T.Texture){
    col+=mix(ice,flame,step(.53,gnoise(bin*3.)))*cut*shine*pow(streak,3.1)*flank;
    gl_FragColor=vec4(col,1.);
   }
- `,{...u,scene:{value:sky}});
+ `,{...u,scene:{value:sky},center:{value:[cx,cy]},lens:{value:[1920/focal,height/focal]}});
 }
 
 // One long strip light and a pair of silver cards reflect in the red enamel.

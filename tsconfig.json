@@ -5,5 +5,5 @@
     "resolveJsonModule":true,"skipLibCheck":true,"strict":true,"noEmit":true,
     "types":["node"]
  },
- "include":["src","web"]
+ "include":["src","web","tools/poster"]
 }
