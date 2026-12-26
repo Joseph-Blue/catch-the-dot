@@ -16,5 +16,12 @@ export interface FrameState {
   width: number;
   height: number;
 }
-export type SetInstance = {overlay?:(ctx:CanvasRenderingContext2D,state:FrameState)=>void; draw(state: FrameState): void; dispose(): void};
+// Live view behind the moving stage, with the soloist's position in NDC.
+export type Orchestra = {image:THREE.Texture; x:number; y:number; rx:number; ry:number};
+export type SetInstance = {
+  overlay?:(ctx:CanvasRenderingContext2D,state:FrameState)=>void;
+  orchestra?:(state:FrameState)=>Orchestra;
+  draw(state:FrameState,rear?:Orchestra):void;
+  dispose():void;
+};
 export type SetFactory = (renderer: THREE.WebGLRenderer) => SetInstance;

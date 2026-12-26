@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check a 50 fps master or render segment with Python 3, NumPy and FFmpeg.
+"""Check a master or render segment at the project's native frame rate.
 
-python3 tools/scan-film.py segment.mkv --start-frame 5753 --expect 981
-python3 tools/scan-film.py .work/master --start-frame 749 --expect 656
+python3 tools/scan-film.py segment.mkv --start-frame 6904 --expect 1177
+python3 tools/scan-film.py .work/master --start-frame 898 --expect 788
 python3 tools/scan-film.py 'out/稳稳地接住你 - MV.mp4' --final --report .work/scan/final.json
 
 Indices are zero-based, inclusive Remotion frame numbers. --start-frame maps
@@ -20,21 +20,24 @@ import tempfile
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-FPS = 50
+FPS = json.loads((ROOT / 'src/data/film.json').read_text())['fps']
 W, H = 96, 54
-TOTAL = round(FPS * json.loads((ROOT / 'src/data/features.json').read_text())['duration'])
+DURATION = json.loads((ROOT / 'src/data/features.json').read_text())['duration']
+TOTAL = round(FPS * DURATION)
+FADE_FRAMES = round(.26 * FPS)
 
 
 def probe(path):
     fields = ('stream=codec_type,codec_name,width,height,pix_fmt,color_space,color_range,'
               'color_transfer,color_primaries,r_frame_rate,avg_frame_rate,time_base,'
-              'start_time,duration,nb_frames,sample_rate,channels')
+              'start_time,duration,duration_ts,nb_frames,sample_rate,channels:format=start_time,duration')
     data = sp.check_output(['ffprobe', '-v', 'error', '-show_entries', fields, '-of', 'json', path])
-    streams = json.loads(data)['streams']
+    metadata = json.loads(data)
+    streams = metadata['streams']
     v = next((s for s in streams if s['codec_type'] == 'video'), None)
     if v is None:
         raise ValueError('No video stream')
-    return v, [s for s in streams if s['codec_type'] == 'audio']
+    return v, [s for s in streams if s['codec_type'] == 'audio'], metadata.get('format', {})
 
 
 def measurements(path, first, expected):
@@ -114,8 +117,8 @@ def analyse(data, first):
     # Suppress only a contiguous, darkening tail ending at the known last frame.
     # An isolated flash to black, even during the fade, remains a failure.
     tail = np.zeros(n, dtype=bool)
-    if first + n == TOTAL and n >= 14 and y[-1] < 10:
-        for i in range(n - 1, max(-1, n - 14), -1):
+    if first + n == TOTAL and n > FADE_FRAMES and y[-1] < 10:
+        for i in range(n - 1, n - FADE_FRAMES - 1, -1):
             if y[i] > 30 or (i and (y[i] > y[i-1]+1 or y[i-1]-y[i] > 10)):
                 break
             tail[i] = True
@@ -160,7 +163,7 @@ def analyse(data, first):
     for i, j in runs((std < 3) & ~black & ~tail):
         flat.append(dict(first=first+i, last=first+j, time=round((first+i)/FPS, 3),
                          rgb=[rounded(x[i:j+1].mean()) for x in (r, g, b)]))
-    summary = dict(frames=n, first=first, last=first+n-1, seconds=n/FPS,
+    summary = dict(fps=FPS, frames=n, first=first, last=first+n-1, seconds=n/FPS,
                    y_min_median_max=[rounded(q) for q in np.percentile(y, [0, 50, 100])],
                    mean_rgb=[rounded(x.mean()) for x in (r, g, b)],
                    mean_chroma=rounded(chroma.mean()), mean_motion=rounded(d.mean()),
@@ -168,13 +171,16 @@ def analyse(data, first):
     return summary, sorted(events, key=lambda x: x['first']), flat
 
 
-def final_checks(path, video, audio, errors, summary):
+def final_checks(path, video, audio, container, errors, summary):
     for k, target in {'codec_name':'h264', 'pix_fmt':'yuv420p', 'color_space':'bt709', 'color_range':'tv',
                       'color_transfer':'bt709', 'color_primaries':'bt709'}.items():
         if video.get(k) != target:
             errors.append(f'Expected {k} {target}, got {video.get(k)}')
     if (video['width'], video['height']) not in ((1920, 1080), (3840, 2160)):
         errors.append('Expected a 1080p or 2160p master')
+    if (Fraction(video['time_base']) != Fraction(1, FPS * 1000)
+            or video.get('duration_ts') != TOTAL * 1000):
+        errors.append(f'Expected {TOTAL * 1000} ticks at video timescale {FPS * 1000}')
     if len(audio) != 1 or any(audio[0].get(k) != val for k, val in
                               [('codec_name', 'aac'), ('channels', 2), ('sample_rate', '48000')]):
         errors.append('Expected one 48 kHz stereo AAC stream')
@@ -185,11 +191,17 @@ def final_checks(path, video, audio, errors, summary):
                                     '0:a:0', '-c:a', 'copy', '-f', 'adts', 'pipe:1'])
         same = aac(path) == aac(ROOT / 'public/audio/master.m4a')
         summary['master_aac_identical'] = same
+        summary['audio_seconds'] = float(audio[0].get('duration', 0))
         if not same:
             errors.append('AAC bitstream differs from public/audio/master.m4a')
-    for s in [video, *audio]:
-        if abs(float(s.get('start_time', -1))) > .001 or abs(float(s.get('duration', 0))-TOTAL/FPS) > .001:
-            errors.append(f"{s['codec_type']} start or duration outside 1 ms tolerance")
+    # The music ends a fraction of a frame after the last whole video frame.
+    # Keep the entire mastered track and test each timeline independently.
+    summary['container_seconds'] = float(container.get('duration', 0))
+    for s in [video, *audio, container]:
+        kind = s.get('codec_type', 'container')
+        target = {'video': TOTAL/FPS, 'audio': DURATION, 'container': max(TOTAL/FPS, DURATION)}[kind]
+        if abs(float(s.get('start_time', -1))) > .001 or abs(float(s.get('duration', 0))-target) > .001:
+            errors.append(f"{kind} start or duration outside 1 ms tolerance")
     raw = sp.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
                            '-show_entries', 'packet=pts', '-of', 'csv=p=0', path])
     pts = sorted(int(x.split(b',')[0]) for x in raw.splitlines() if x.strip())
@@ -217,18 +229,21 @@ def main():
     if args.video.is_dir():
         if args.final or not expected or expected < 0:
             parser.error('Frame directories require --expect and cannot use --final')
-        video, audio = dict(codec_name='sequence', avg_frame_rate=str(FPS)), []
+        video, audio, container = dict(codec_name='sequence', avg_frame_rate=str(FPS)), [], {}
     else:
-        video, audio = probe(args.video)
+        video, audio, container = probe(args.video)
     summary, events, flat = analyse(measurements(args.video, args.start_frame, expected), args.start_frame)
     errors = []
     for name, value in [('expected', expected), ('container', video.get('nb_frames'))]:
         if value is not None and int(value) != summary['frames']:
             errors.append(f"{name} {value} frames, decoded {summary['frames']}")
-    if video['avg_frame_rate'] not in ('0/0', '0/1') and Fraction(video['avg_frame_rate']) != FPS:
-        errors.append(f"Expected 50 fps, got {video['avg_frame_rate']}")
+    if video['avg_frame_rate'] in ('0/0', '0/1'):
+        if args.final:
+            errors.append('Missing final video frame rate')
+    elif Fraction(video['avg_frame_rate']) != FPS:
+        errors.append(f"Expected {FPS} fps, got {video['avg_frame_rate']}")
     if args.final:
-        final_checks(args.video, video, audio, errors, summary)
+        final_checks(args.video, video, audio, container, errors, summary)
     counts = {key:sum(e['kind'] == key for e in events)
               for key in ('black', 'dark_background', 'flash', 'repeat', 'freeze')}
     if counts['black']:

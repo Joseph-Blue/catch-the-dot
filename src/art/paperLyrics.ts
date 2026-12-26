@@ -1,34 +1,18 @@
 import type {FrameState} from '../types';
-import {arc, clamp, idxAt, lerp, lyrics, out, pop, smooth} from '../time';
+import {arc, beatTime, clamp, idxAt, lerp, lyrics, out, pop, smooth} from '../time';
 import {at, blue, bone, box, Ctx, font, ink, red, white, yellow} from './draw';
 import {letters} from './letter';
 import {seaLyrics} from './seaLyrics';
 
-// One continuous pool of ink across both lines. Keeping the falloff fixed
-// to the belt stops the moving ticket type from flashing through at a word cut.
-function beltShadow(c:Ctx,b:number){
- const crane=smooth(410.4,412.92,b);
- at(c,960,942-30*crane,0,830,143+76*crane);
- c.globalAlpha*=smooth(.04,.49,b-(b>=424?424:408));
- const shade=c.createRadialGradient(0,0,0,0,0,1);
- shade.addColorStop(0,'#0c1131e8');
- shade.addColorStop(.45,'#0c1131dc');
- shade.addColorStop(.64,'#0c1131cf');
- shade.addColorStop(.77,'#0c11318f');
- shade.addColorStop(.93,'#0c11311d');
- shade.addColorStop(1,'#0c113100');
- c.fillStyle=shade;
- c.fillRect(-1,-1,2,2);
- c.restore();
-}
-
 // Keep the type smaller on the two close-ups with actual type wheels.
 // The baseline behaves like a platen: each syllable drops onto it in turn.
 function press(c:Ctx, {t,beat:b,kick}:FrameState, id:number){
+ // During each belt pass the stock carries the words and the moving ink.
+ if((id>=51&&b<416)||(id>=55&&b<432))return;
  const line=lyrics[id], w=line.words, n=w.length;
  const row=(id-49)%4, second=id>=53;
  const split=row===0||row===2, size=[73,88,88,94][row];
- const age=t-line.s, dir=second?-1:1;
+ const age=id===56?t-beatTime(432):t-line.s, dir=second?-1:1;
  const end=id===56?line.e+.058:lyrics[id+1].s-.043;
  const leave=smooth(end-(id===56?.24:.094),end,t);
  const arrive=pop((age+.067)/.17);
@@ -42,19 +26,8 @@ function press(c:Ctx, {t,beat:b,kick}:FrameState, id:number){
  const head=lerp(x(Math.max(0,active-1)),x(active),smooth(-.045,.064,t-s));
  // The first tracking shot brings the bouncing ball down at x≈1150.
  const center=id===50?820:960;
- if((b>=408&&b<416)||(b>=424&&b<432))beltShadow(c,b);
  at(c,center-dir*67*(1-arrive)+dir*62*leave,910+14*(1-arrive)-13*leave,0);
- c.globalAlpha*=smooth(-.069,.006,age)*(1-leave);
- // Subdue the moving ticket type just behind the sung line.
- if(id===56&&b>=432){
-  at(c,0,8,0,x(n-1)+244,169);
-  const shade=c.createRadialGradient(0,0,0,0,0,1);
-  shade.addColorStop(0,'#100e24ac');shade.addColorStop(.57,'#100e248d');
-  shade.addColorStop(1,'#100e2400');
-  c.fillStyle=shade;
-  c.fillRect(-1,-1,2,2);
-  c.restore();
- }
+ c.globalAlpha*=(id===56?smooth(0,.10,age):smooth(-.069,.006,age))*(1-leave);
  // The registration mark steps across the type like a print head.
  const markerY=size*.69+last*5;
  const markWidth=size*(.69+.20*hit);

@@ -1,6 +1,6 @@
 import {idxAt,lyrics,clamp,smooth,lerp} from '../time';
 import {at,bone,Ctx,font,white,box,dot} from './draw';
-import {spoken,type Chosen} from '../acting/tokens';
+import {spoken,type TokenStep} from '../acting/tokens';
 import {distribution} from '../acting/sampling';
 import {beaconCues} from '../sets/afterglow/choice';
 import {option} from './option';
@@ -74,34 +74,27 @@ function branches(c:Ctx,t:number,i:number,prompt:typeof prompts[number],x:number
  }
 }
 
-// The same word may have one ID for two glyphs or two IDs for one glyph.
-// Keep the numbers stationary as the bracket grows. Draw a separator only
-// after its right neighbour exists, never a preview of a future choice.
-function labels(c:Ctx,a:Chosen,done:number,t:number,w:number,gap:number,x:number,y:number){
- const ids=a.steps.map(step=>String(step.id));
- // Fit the completed sequence once. On a short first syllable the opening
- // bracket stays below that syllable, even if the next ID spans two glyphs.
- const run=(a.text.length-1)*gap,rail=run+w*.98;
- const cells=ids.join(', ').length+2;
- const size=clamp(Math.round(rail/(cells*.6)),18,21);
- c.font=font(size,'mono');
- const mono=c.measureText('0').width,cell=Math.min(mono,rail/cells);
- const head=(a.steps[0].text.length-1)*gap;
- const origin=x+Math.min(run-cells*cell,head+w*.12-(ids[0].length+2)*cell)*.5;
- c.translate(origin,y);c.scale(cell/mono,1);
- c.lineWidth=3;c.strokeStyle='#160f35d1';c.textAlign='left';
- let pen=0;
- function write(text:string,color:string){
-  c.fillStyle=color;c.strokeText(text,pen,0);c.fillText(text,pen,0);
-  pen+=text.length*mono;
- }
- for(let j=0;j<done;j++){
-  const hot=smooth(.12,.42,t-a.steps[j].at)<.8;
-  const tint=hot?'#ffda87':'#b4d8f0';
-  write(j?', ':'[',tint);
-  write(ids[j],hot?'#ffe199':'#c6edff');
-  if(j===done-1)write(']',tint);
- }
+// Keep the lyric on its original syllable grid. Each committed ID owns
+// a separate rail, even if the decoder needs two IDs to finish one glyph.
+function track(c:Ctx,step:TokenStep,next:number,t:number,mid:number,span:number,
+               available:number,w:number,scale:number,alpha:number){
+ const hot=1-smooth(.08,.42,t-step.at);
+ const by=w*.64,left=mid-span*.5,right=mid+span*.5;
+ c.save();
+ c.globalAlpha*=alpha;
+ c.shadowOffsetY=scale;c.shadowBlur=5*scale;
+ c.lineWidth=1.9;c.strokeStyle=hot>.1?'#ffdf9a':'#bcecff';
+ c.beginPath();c.moveTo(left,by-5);c.lineTo(left,by);c.lineTo(right,by);c.lineTo(right,by-5);c.stroke();
+ // The glint can traverse a two-character token on both sung onsets.
+ const progress=smooth(step.at,Math.min(next,step.at+1.55),t);
+ const glint=1-smooth(next,next+.075,t);
+ dot(c,lerp(left,right,progress),by,glint*(2.8+hot*1.5),'#fff4c3');
+ const id='['+step.id+']';
+ c.font=font(w>=83?21:20,'mono');
+ c.lineWidth=3;c.strokeStyle='#160f35d1';c.fillStyle=hot>.1?'#ffe199':'#c6edff';
+ c.strokeText(id,mid,by+24,available);
+ c.fillText(id,mid,by+24,available);
+ c.restore();
 }
 
 export function seaLyrics(c:Ctx,f:FrameState){
@@ -129,9 +122,14 @@ export function seaLyrics(c:Ctx,f:FrameState){
  const w=i<65?83:i<69?77:i===76?94:i===78?79:i>=77?87:74;
  const gap=w*(i===76?1.36:i===78?1.13:1.18);
  const pause=i===65?w*.48:0;
- const width=(length-1)*gap+pause+(i===78?w*1.25:0);
+ // A prefix with no printable character reserves a second label slot.
+ // Both slots are fixed before the first note, with no ink until commit.
+ const fragments=pieces.flatMap(a=>a.steps.filter(s=>!s.text).map(s=>s.first));
+ const extra=gap*.78;
+ const width=(length-1)*gap+pause+(i===78?w*1.25:0)+fragments.length*extra;
  const P=i===76?smooth(0,5,age):0,mag=1+.075*P;
- const pos=(j:number)=>j*gap-width/2+(j>=3?pause:0);
+ const pos=(j:number)=>j*gap-width/2+(j>=3?pause:0)
+   +fragments.reduce((d,k)=>d+(j<k?0:j===k?extra/2:extra),0);
  const scale=c.canvas.width/1920;
  const busy=i>=69&&i<=76;
  const sunset=i<63||i>=65&&i<69;
@@ -157,15 +155,10 @@ export function seaLyrics(c:Ctx,f:FrameState){
  const settle=1-smooth(lastCommit(i)+.49,lastCommit(i)+1.34,t);
  for(const a of pieces){
   if(a.start>t)break;
-  const done=a.steps.findLastIndex(s=>s.at<=t)+1;
-  const latest=a.steps[done-1];
-  const left=pos(a.first)-w*.48;
-  const last=latest.first+latest.text.length-1;
-  const right=pos(last)+w*.48+(latest.text?0:gap*.5);
-  cursor=right;
   c.font=font(w,'Page');
-  for(let k=0;k<done;k++){
-   const step=a.steps[k],d=t-step.at;
+  for(const [k,step] of a.steps.entries()){
+   if(step.at>t)break;
+   const d=t-step.at;
    const hot=1-smooth(.08,.42,d);
    const swell=quiet||beacons.has(step.at)?0:Math.sin(Math.PI*clamp(d/.255));
    // A single token can light several characters. Only the secondary
@@ -179,20 +172,16 @@ export function seaLyrics(c:Ctx,f:FrameState){
     c.strokeText(ch,0,w*.366);c.fillText(ch,0,w*.366);
     c.restore();
    }
+   // A complete multi-glyph token spans its first and last glyph. For
+   // 躲 the left and right byte pieces share the centre of one character.
+   const shared=fragments.includes(step.first);
+   const cell=shared?(gap+extra)/2:gap;
+   const run=Math.max(0,step.text.length-1)*gap;
+   const mid=pos(step.first)+run/2+(shared?(step.text?1:-1)*cell/2:0);
+   const span=run+(shared?cell*.77:w*.94);
+   cursor=mid+span/2;
+   if(!quiet&&settle)track(c,step,a.steps[k+1]?.at??a.end,t,mid,span,run+cell-4,w,scale,settle);
   }
-  if(quiet||!settle)continue;
-  c.save();
-  c.globalAlpha*=settle;
-  c.shadowOffsetY=1*scale;c.shadowBlur=5*scale;
-  const by=w*.64,hot=1-smooth(.08,.42,t-latest.at);
-  const edge=a.steps[done]?.at??a.end;
-  const run=smooth(latest.at,Math.min(edge,latest.at+1.55),t);
-  const from=done===1?left:pos(latest.first)-gap*.5;
-  c.lineWidth=1.8;c.strokeStyle=hot>.1?'#ffdf9a':'#bcecff';
-  c.beginPath();c.moveTo(left,by-5);c.lineTo(left,by);c.lineTo(right,by);c.lineTo(right,by-5);c.stroke();
-  dot(c,lerp(from,right,run),by,2.8+hot*1.5,'#fff4c3');
-  labels(c,a,done,t,w,gap,pos(a.first),by+23);
-  c.restore();
  }
  if(quiet){
   for(let j=0;j<3;j++){

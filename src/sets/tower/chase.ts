@@ -1,13 +1,13 @@
 import * as T from 'three';
-import {Studio,XYZ,group,box,cylinder,ring,seed,dome,weld,tube,PI,TAU,cos,sin,V} from '../vinyl/studio';
+import {Studio,XYZ,group,box,cylinder,ring,seed,dome,weld,tube,PI,TAU,cos,sin,V,lerp3} from '../vinyl/studio';
 import {lerp,smooth,arc,frac,out,ramp} from '../../time';
 import {city,Paints} from './world';
 import {crane} from './crane';
 export function chase(s:Studio,m:Paints){
- const shell=group(s.world),rigs=group(shell),rails=group(shell),suburb=group(shell,0,1,-6);
+ const shell=group(s.world),rigs=group(shell),rails=group(shell),suburb=group(shell,0,1,-1);
  const traffic=city(suburb,m,false);
  const crane1=group(rigs,-2.4,0,0),crane2=group(rigs,2.4,0,-.2);crane1.scale.x=-1;
- const left=crane(crane1,m,true),right=crane(crane2,m);
+ const left=crane(crane1,m,true,true),right=crane(crane2,m,false,true);
  // A causeway made from the same latch as the gate. The ball is carried by both rails.
  const point=(q:number):XYZ=>[3.5*sin(q*TAU-.4)-.67*sin(3*TAU*q)+1.36,1.38*sin(1.38*TAU*q)-.66*sin(1.99*TAU*q),6.2-23.73*q];
  const lateral=(q:number,l:number,h:number):XYZ=>{
@@ -30,7 +30,7 @@ export function chase(s:Studio,m:Paints){
    cylinder(base,m.cream,[0,(-10-p[1])*.5-.421,0],.133,10+p[1],8);
    cylinder(base,m.red,[0,-.719,0],.194,.381,10);
   }
-  if((i<=14&&i%2===0)||i===22||i===27||i===39||i===43){
+  if((i<=14&&i%2===0)||i===22||i===27||i===36||i===39){
    const brace=group(base,0,.441,0);
    // Thin arches past the POV section keep the ball readable in profile.
    const gauge=i>14?.094:.159;
@@ -47,56 +47,86 @@ export function chase(s:Studio,m:Paints){
  }
  weld(path);
  const sparks=Array.from({length:32},(_,i)=>dome(rails,[m.glint,m.gold,m.lemon,m.aqua][i%4],[0,0,0],.063,8));
+ // The track approaches from the right of the receiving crane, so the
+ // last hill and both hooks can be photographed on one continuous dolly.
+ const heading=new T.Quaternion().setFromAxisAngle(V(0,1,0),1.14);
+ const station=V(-1.8,-.08,1.18).sub(V(...point(1)).applyQuaternion(heading));
+ rails.quaternion.copy(heading);
+ const fromTrack=(pos:XYZ)=>V(...pos).applyQuaternion(heading).add(station);
  const anchors=[new T.Vector3(),new T.Vector3()];
  function animate(b:number,ball:T.Mesh){
    ball.scale.setScalar(1);
    ball.quaternion.identity();
    shell.visible=b>=140.63;
    if(!shell.visible)return false;
-   const ride=b<150.62;
-   rails.visible=ride;rigs.visible=!ride;
    traffic(b);
-   suburb.position.z=ride?-6:-1;
    const u=(a:number,d:number)=>smooth(a,d,b),p=(a:number,d:number)=>ramp(a,d,b);
    let eye:XYZ=[0,0,11],target:XYZ=[0,0,0],roll=0,blur=1.39,rush=.069,fov=45;
-   if(ride){
-    const q=p(140.63,150.65),h=.31*arc(frac(b))*.47;
-    ball.position.set(...point(q));ball.position.y+=h;
+   const flight=u(149.46,150.62),dock=u(148.82,151.32);
+   rails.visible=b<151.75;
+   rails.position.copy(station);
+   rails.position.y-=10*u(149.61,151.75);
+   rigs.visible=b>=146.33;
+   rigs.position.y=-22*(1-u(146.33,149.95));
+   if(rigs.visible){
+    const q1=sin((b-150.86)*1.33),q2=sin((b-152.04)*1.18);
+    const p1=cos((b-150.7)*1.14),p2=cos((b-151.16)*1.29);
+    const ready=u(156.21,158.27);
+    // The sling slides onto the ball from behind, and backs away before
+    // release. Keep its centres on the original two musical landing marks.
+    const release=(a:number)=>.69*(u(a-.26,a)-u(a+.28,a+.61));
+    const reachLeft=.69*(1-u(150.53,150.79))+release(152.16);
+    const reachRight=.69*(u(153.1,153.38)-u(153.62,153.88))+release(158.41);
+    left.draw(lerp(-1.29*q1,3.87,u(154.7,157.56)),1.03-.74*p1+.96*(1-u(150.62,152.16)),q1,0,0,0,reachLeft);
+    right.draw(lerp(-1.19*q2,-1.72,ready),lerp(.834-.59*p2,1.486,ready)+4.5*u(158.36,159.21),q2*(1-ready),0,0,0,reachRight);
+    left.hold.getWorldPosition(anchors[0]).z+=reachLeft;
+    right.hold.getWorldPosition(anchors[1]).z+=reachRight;
+   }
+   if(dock<1){
+    const q=p(140.63,150.65);
+    ball.position.set(...point(q));
     const tangent=V(...point(q+.003)).sub(V(...point(q))).normalize();
     const side=V(0,1,0).cross(tangent).normalize();
+    const normal=tangent.clone().cross(side).normalize();
+    const r=(ball.geometry as T.SphereGeometry).parameters.radius;
+    const rest=Math.sqrt((r+railRadius)**2-halfGauge**2)/normal.y-drop+.002;
+    const h=lerp(rest,.146,arc(frac(b)));
+    ball.position.y+=h;
     const center=ball.position.toArray() as XYZ;
     const relative=(l:number,y:number,z:number)=>V(...center).addScaledVector(side,l).add(V(0,y,0)).addScaledVector(tangent,z).toArray() as XYZ;
     target=center;
-    if(b<143.78){
-     const w=p(140.63,143.78);
-     const follow=.428+1.319*out(p(140.63,141.58));
-     eye=relative(.046*sin(w*TAU),.086+.156*out(w),-follow);
-     roll=.048*arc(w);fov=54+2*arc(w);rush=.16+.03*arc(w)
-    }else{
+    const view=p(140.63,143.78),swing=u(143.26,146.08);
+    const follow=.428+1.319*out(p(140.63,141.58));
+    eye=relative(.046*sin(view*TAU),.086+.156*out(view),-follow);
+    roll=.048*arc(view);fov=54+2*arc(view);rush=.16+.03*arc(view);
+    if(swing>0){
      // Stay on one side of the rails. Average the track either side of the
      // carriage so the camera does not inherit the ball's bounce or yaw.
-     const w=p(143.78,150.62),fly=u(149.31,150.62);
-     ball.position.y+=fly*(1+2*arc(fly));
+     const w=p(143.78,150.62);
      const pathCenter=V(...point(q-.075)).lerp(V(...point(q+.075)),.5).lerp(V(...point(q)),.31);
-     const settle=u(143.78,144.71);
+     const settle=u(143.78,145.61);
      pathCenter.lerp(ball.position,1-settle);
-     target=[pathCenter.x+.379*fly,pathCenter.y+1.30*fly,pathCenter.z-.35*(1-w)*settle+.925*fly];
-     eye=[target[0]-5.24,target[1]+2.39+1.7*arc(w),target[2]+2.16];
-     fov=46;rush=.095;
+     target=[pathCenter.x+.379*flight,pathCenter.y+1.30*flight,pathCenter.z-.35*(1-w)*settle+.925*flight];
+     // Begin the turn inside the last gold hoop. Wait until the lens has
+     // cleared its rim to slide out on the same side as the following bend.
+     const start=V(...eye).sub(ball.position),end=V(-5.24,2.39+1.7*arc(w),2.16);
+     const yaw=lerp(Math.atan2(start.x,start.z),Math.atan2(end.x,end.z),swing);
+     const pitch=lerp(Math.asin(start.y/start.length()),Math.asin(end.y/end.length()),swing);
+     const dist=start.length()*(end.length()/start.length())**u(144.23,146.08);
+     eye=[target[0]+dist*cos(pitch)*sin(yaw),target[1]+dist*sin(pitch),target[2]+dist*cos(pitch)*cos(yaw)];
+     fov=lerp(fov,46,swing);rush=lerp(rush,.095,swing);
      // Crush perpendicular to the rails and preserve the ball's volume.
      // Leave the camera on its dolly so it never inherits these impulses.
-     if(b<149.55 && ball.geometry instanceof T.SphereGeometry){
+     if(b<149.55){
        const weight=u(143.78,143.91)*(1-u(149.31,149.55));
        const dt=b-Math.round(b);
        const press=smooth(-.122,.006,dt)*(1-smooth(.036,.159,dt));
        const spring=smooth(.10,.21,dt)*(1-smooth(.22,.43,dt));
        const scale=1+weight*(.06*spring-.105*press),width=1/Math.sqrt(scale);
-       const up=V(0,1,0),normal=tangent.clone().cross(side).normalize();
-       ball.quaternion.setFromUnitVectors(up,normal);
+       ball.quaternion.setFromUnitVectors(V(0,1,0),normal);
        ball.scale.set(width,scale,width);
        // At contact the two rail centres sit on either side of the pole.
        // Project the clearance back to world Y on the steep banked turns.
-       const r=ball.geometry.parameters.radius;
        const support=(r*scale+railRadius)*Math.sqrt(1-(halfGauge/(r*width+railRadius))**2);
        // On the tight uphill bend the outer tube curves above its tangent.
        const bend=.001+.013*smooth(.41,.58,tangent.y);
@@ -105,28 +135,44 @@ export function chase(s:Studio,m:Paints){
        ball.position.y+=weight*(clearance+hop-h);
      }
     }
+    // Keep sparks at the edge of the face while the lens circles the ball.
+    const sight=V(...eye).sub(ball.position),distance=sight.length(),offset=V(0,0,0);
+    sight.normalize();
     sparks.forEach((o,i)=>{
      const a=frac(b*1.79+seed(i*2.012));
      o.position.set(...lateral(q-a*.042,(i%2?1:-1)*(.127+.33*a),-.32+.736*arc(a)*seed(i)));
-     o.scale.setScalar((.26+.83*seed(i+6))*(1-a))
+     const depth=offset.subVectors(o.position,ball.position).dot(sight);
+     const gap=offset.addScaledVector(sight,-depth).length()-r*(1-depth/distance);
+     o.scale.setScalar((.26+.83*seed(i+6))*(1-a)*(1-flight)*smooth(-.04,.08,gap))
     });
-   }else{
-    const q1=sin((b-150.86)*1.33),q2=sin((b-152.04)*1.18);
-    const p1=cos((b-150.7)*1.14),p2=cos((b-151.16)*1.29);
-    const ready=u(156.21,158.27);
-    left.draw(lerp(-1.29*q1,3.87,u(154.7,157.56)),1.03-.74*p1+.96*(1-u(150.62,152.16)),q1,0,0,0);
-    right.draw(lerp(-1.19*q2,-1.72,ready),lerp(.834-.59*p2,1.486,ready)+4.5*u(158.36,159.21),q2*(1-ready),0,0,0);
-    left.hold.getWorldPosition(anchors[0]);right.hold.getWorldPosition(anchors[1]);
-    const transfer=p(152.16,153.62);
-    ball.position.copy(anchors[0]).lerp(anchors[1],transfer);
-    ball.position.y+=2.88*4*transfer*(1-transfer);
-    ball.position.z+=.465*arc(transfer);
+    eye=fromTrack(eye).toArray() as XYZ;
+    target=fromTrack(target).toArray() as XYZ;
+    ball.position.applyQuaternion(heading).add(station);
+    ball.quaternion.premultiply(heading);
+    if(flight>0){
+     ball.position.lerp(anchors[0],flight);
+     ball.position.y+=1.57*arc(flight);
+    }
+   }
+   if(dock>0){
+    const railEye=eye,railTarget=target;
+    if(b>=150.62){
+     const transfer=p(152.16,153.62);
+     ball.position.copy(anchors[0]).lerp(anchors[1],transfer);
+     ball.position.y+=2.88*4*transfer*(1-transfer);
+     ball.position.z+=.465*arc(transfer);
+    }
     // Keep both hooks visible through the entire relay, then close in.
     if(b<158.41){
      const d=u(150.62,154.65),close=u(154.65,158.41);
      const height=1.36+.48*u(151.24,152.8)-.97*u(152.8,155.76);
      target=[lerp(-.98+1.51*d,.47,close),lerp(height,1.74,close),0];
      eye=[lerp(-1.86+3.11*d,.647,close),lerp(2.98,2.41,close),lerp(10.5,3.2,close)];
+     if(dock<1){
+      eye=lerp3(railEye,eye,dock);
+      target=lerp3(railTarget,target,dock);
+      rush=lerp(rush,.069,dock);
+     }
      fov=lerp(46,43.5,close);blur=1.39+.79*close;
     }else{
      const d=p(158.41,161),kickoff=u(158.41,159.25);

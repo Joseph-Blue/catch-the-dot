@@ -2,8 +2,10 @@ import {font} from '../../art/draw';
 import {postage} from '../postage';
 import {defensePrint, flyingPress, pressBeat} from './objection';
 import * as T from 'three';
-import {Studio, flat, group, texture, mesh, box, cylinder, ring, weld, dome, V, print, PI, TAU, tube} from '../vinyl/studio';
-import {arc,hash,mod,lerp,smooth,ramp,out} from '../../time';
+import {Studio, flat, group, texture, mesh, box, cylinder, ring, weld, dome, V, print, PI, TAU, tube, lerp3, type XYZ} from '../vinyl/studio';
+import {arc,hash,mod,lerp,smooth,ramp} from '../../time';
+import {perform} from '../../acting';
+import {cradle,dent,drumCamera,hits} from './fill';
 import type {SetFactory,FrameState,SetInstance} from '../../types';
 import {makeUniforms} from '../afterglow/helpers';
 import {sea} from '../afterglow/sea';
@@ -322,8 +324,11 @@ function paperFlight(s:Studio){
   const tmp=new T.Object3D(),dir=V(0,0,0),off=V(0,0,0);
   const specks=new T.InstancedMesh(new T.SphereGeometry(.028,6,4),flat('#ffec90'),450);
   root.add(specks);specks.frustumCulled=false;
+  const flecks=new T.InstancedMesh(new T.OctahedronGeometry(1),flat('#fff2ac'),36);
+  root.add(flecks);flecks.frustumCulled=false;
   // The first sheet unfurls from beneath the rolling ball; the rest spiral out.
-  const carrier=new T.PlaneGeometry(2.22,3.45,22,35);
+  // Both counts are even so the actual contact point is a mesh vertex.
+  const carrier=new T.PlaneGeometry(2.22,3.45,22,36);
   const sheet=mesh(root,carrier,ticket(4,[-1],true));
   function draw(b:number,ball:T.Vector3){
     root.visible=b>=447;if(!root.visible)return;
@@ -367,24 +372,43 @@ function paperFlight(s:Studio){
     }
     specks.instanceMatrix.needsUpdate=true;
     sheet.visible=b>458.9;
+    flecks.visible=b>463&&b<463.88;
     if(!sheet.visible)return;
     const unfold=smooth(459,461,b),fall=smooth(468.6,471.5,b);
-    sheet.scale.setScalar(.001+unfold);
+    const catchSheet=cradle(b),dip=dent(b);
+    sheet.scale.setScalar(lerp(.001,1,unfold));
     const {position}=carrier.attributes;
     for(let i=0;i<position.count;i++){
       const x=position.getX(i),y=position.getY(i);
       const curl=sin(y*1.79-t*1.217)+sin(t*.768);
       const height=.25*(x*x)+.127*curl*y+.067*y*y+.119*x*sin(t*.81+y*1.7);
-      position.setZ(i,height);
+      // Ease the curl into a shallow bowl. Keep the paper tangent to the
+      // bottom of the compressed ball at the centre, lifting the corners.
+      position.setZ(i,lerp(height,.115*x*x+.038*y*y,catchSheet)-dip*Math.exp(-1.12*(x*x+y*y)));
     }
     position.needsUpdate=true;
     carrier.computeVertexNormals();
-    sheet.rotation.set(-PI/2+.19*cos(t)+fall*1.5,.119*sin(t*.8)+fall, .22*sin(t*.45));
+    const bank=smooth(461.74,462.93,b)-smooth(463.9,465.84,b);
+    sheet.rotation.set(-PI/2+.19*cos(t)*(1-catchSheet)+fall*1.5,.119*sin(t*.8)*(1-catchSheet)+fall,.22*sin(t*.45)+.72*bank);
     sheet.position.copy(ball);
     sheet.position.y=1.409+.27*sin(t*.86)-fall*2.67;
     sheet.position.x+=2.8*fall;
+    // The seventh hit shakes gold flecks out of the two edges of the ticket.
+    if(flecks.visible){
+      for(let i=0;i<flecks.count;i++){
+        const age=ramp(463+.062*hash(i),463.52+.36*hash(i+10),b);
+        const a=.19+1.08*hash(i+42),r=.54+(2.41+hash(i+90))*(1-(1-age)**2);
+        const side=i%2===0?1:-1;
+        const size=.032*arc(Math.sqrt(age))*(.68+.64*hash(88+i));
+        tmp.position.set(ball.x+side*r*cos(a),sheet.position.y+r*sin(a)-2.6*age*age,(hash(i+12)-.5)*r);
+        tmp.scale.set(size*(1+4*(1-age)),size,size);
+        tmp.rotation.set(i+age*7,0,side*(a-age*1.37));
+        tmp.updateMatrix();flecks.setMatrixAt(i,tmp.matrix);
+      }
+      flecks.instanceMatrix.needsUpdate=true;
+    }
   }
-  return {draw,dispose(){batch.dispose();specks.dispose()}};
+  return {draw,dispose(){batch.dispose();specks.dispose();flecks.dispose()}};
 }
 
 function createRun(renderer:T.WebGLRenderer):SetInstance{
@@ -415,10 +439,13 @@ function createRun(renderer:T.WebGLRenderer):SetInstance{
     const release=smooth(459,460,b);
     const start=lerp(floor,1.98+lerp(.405*sin((b-451)*1.19),.78*sin((b-451)*1.63),release),lift);
     const hop=abs(sin(t*PI*.33))*(1-smooth(460,464,b))*.43;
-    const height=1.963+.27*sin(t*.86)+hop+1.01*arc(ramp(465,468,b))+1.3*smooth(468.6,470.5,b);
+    const free=1.963+.27*sin(t*.86)+hop+1.01*arc(ramp(465,468,b))+1.3*smooth(468.6,470.5,b);
+    const seat=1.409+.27*sin(t*.86)-dent(b)+.528*perform(f.t,b).stretch;
+    const height=lerp(free,seat+.53*arc(ramp(459.85,463,b))+.125*arc(ramp(463.29,464.14,b)),
+      smooth(460,460.92,b)-smooth(463.86,464.6,b));
     const sweep=lerp(.67*sin((b-451)*.97),1.19*sin((b-451)*1.15),release);
     dot.position.set(lerp(.32*sin(b*1.56)*(1-lift)+sweep*lift,.49*sin(t*.78),transition),lerp(start,height,transition),0);
-    dot.rotation.x=-roll*.43;
+    dot.rotation.x=b>=459.8&&b<464?0:-roll*.43;
     const {x,y}=dot.position;
     halo.position.copy(dot.position);halo.position.y+=.206;
     halo.intensity=.36+.15*k+transition*.32;
@@ -432,26 +459,30 @@ function createRun(renderer:T.WebGLRenderer):SetInstance{
     fill.intensity=.15+transition*.98;
     s.dotPaint.emissive.setRGB(.027+transition*.205,.009+.012*transition,.003);
     belts(b,roll,travel);gates(b);vortex(b);projector(f);
-    if(b<444){
-      const p=ramp(440,444,b);
-      const eyeX=(1.28-2.43*p)*(1-smooth(442,443.5,b));
-      s.aim([eyeX,1.72+.94*sin(PI*p),1.74+1.8*p],[x*.83,y*.76+.13,-.06],38+8*p,-.26+.42*p,.98,.12,[x,y,0]);
-    }else if(b<448){
-      const p=ramp(444,448,b);
-      s.aim([1.96-2.78*p,5.22+4.1*arc(p)+1.25*p,.62+1.41*p],[0,.4,-.68],51,-.32+.14*p,.57,.18,[x,y,0]);
-    }else if(b<452){
-      const p=smooth(448,452,b),rise=smooth(448.6,451.6,b);
-      s.aim([-.48*(1-p),.84+1.14*rise,4.78-.23*p],[0,1.08+.9*rise,-.82],49+7*p,-.085*(1-p),.48,.19+.04*rise,[0,1.08+.9*rise,0]);
-    }else if(b<460){
-      // One axial dolly. The camera neither chases the ball nor rolls on the fill.
+    if(b<452){
+      // Clear the rollers in one crane move. Follow the projector upward
+      // as it opens, then descend with its hinge into the next projection.
+      const a=ramp(440,444,b),p=ramp(444,448,b),q=smooth(448,452,b);
+      const climb=smooth(441.98,444.81,b),dip=smooth(446.28,449.16,b),rise=smooth(448.6,451.6,b);
+      const blend=(v:number,w:number,z:number)=>lerp(lerp(v,w,climb),z,dip);
+      const track=(v:XYZ,w:XYZ,z:XYZ)=>lerp3(lerp3(v,w,climb),z,dip);
+      const eyeX=(1.28-2.43*a)*(1-smooth(442,443.5,b));
+      // Look between the two axles. Counter the yaw near vertical to
+      // keep the perforations tracking straight up the frame.
+      const side=-1+3.17*smooth(444,445.94,b)-2.59*smooth(446.19,448.18,b);
+      const bank=-.04-.92*Math.atan2(side,1.86+1.34*p);
+      const eye=track([eyeX,1.72+.94*sin(PI*a),1.74+1.8*a],
+        [side,6.11+3.41*arc(p)+1.17*p,1.18+1.34*p],[-.48*(1-q),.84+1.14*rise,4.78-.23*q]);
+      const aim=track([x*.83,y*.76+.13,-.06],[0,.4,-.68],[0,1.08+.9*rise+.31*arc(ramp(447,449.5,b)),-.82]);
+      s.aim(eye,aim,blend(38+8*a,51,49+7*q),blend(-.26+.42*a,bank,-.085*(1-q)),
+        blend(.98,.57,.48),blend(.12,.18,.19+.04*rise),lerp3([x,y,0],[0,1.08+.9*rise,0],dip));
+    }else if(f.t<hits[0]){
+      // Let the ball drift to the middle before the first change of scale.
       const p=smooth(452,460,b);
-      s.aim([0,1.98,4.55-.94*p],[0,1.98,0],56,0,.48,.23);
-    }else if(b<465.5){
-      const p=ramp(460,465.5,b),glide=out(p);
-      s.aim([-.81-2.56*glide,1.04+2.34*glide,3.49+3.55*glide],[x*.85,1.63+.13*sin(t*.86),-.35],50-9*p,-.19+.31*p,.58,.37*(1-glide),[x,y,0]);
+      const pin=smooth(459.27,459.96,b);
+      s.aim([x*pin,lerp(1.98,y+.2,pin),4.55-.94*p],[x*pin,lerp(1.98,y+.045,pin),0],56,0,.48,.23);
     }else{
-      const p=ramp(465.5,472,b);
-      s.aim([4.19-4.67*p,3.36-1.35*p,2.53+.98*p],[x*.81,y-.15-.33*arc(p),-.04],42-7*p,.17-.299*p,.88,.03,[x,y,0]);
+      drumCamera(s,f,x,y);
     }
     skybox.draw(f);
     flight.draw(b,dot.position);

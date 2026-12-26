@@ -6,7 +6,7 @@ import {TAU,sin,cos,seed,sat,frac,texture} from './studio';
 export function backdrop(parent:T.Group){
   const uniforms={
     primary:{value:new T.Color()},secondary:{value:new T.Color()},
-    phase:{value:0},strength:{value:0},halftone:{value:0},
+    reveal:{value:0},phase:{value:0},strength:{value:0},halftone:{value:0},
     origin:{value:new T.Vector2(0,0)},ratio:{value:16/9},
   };
   const background=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -19,7 +19,7 @@ export function backdrop(parent:T.Group){
       }`,
     fragmentShader:`
       varying vec2 coord;
-      uniform float phase,ratio,strength,halftone;
+      uniform float phase,ratio,strength,halftone,reveal;
       uniform vec2 origin;
       uniform vec3 primary,secondary;
       void main(){
@@ -35,6 +35,13 @@ export function backdrop(parent:T.Group){
         float dots=1.-smoothstep(threshold-.052,threshold+.052,dist);
         vec3 c=mix(primary,secondary,.07*radius+rays*strength+dots*halftone);
         c*=1.17-.142*radius;
+        if(reveal>0.){
+          float edge=length(p-vec2(0.,.13))-2.18*reveal;
+          if(edge<0.) discard;
+          float rim=1.-smoothstep(.018,.024,edge);
+          vec3 gold=mix(vec3(.88,.33,.02),vec3(1.,.94,.67),.5+.5*sin(edge*340.+angle*3.));
+          c=mix(c,gold,rim);
+        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -42,10 +49,10 @@ export function backdrop(parent:T.Group){
   background.frustumCulled=false;
   background.renderOrder=-1000;
   parent.add(background);
-  return (color:string,shade:string,time:number,strength=.23,halftone=.16,x=0,y=0)=>{
+  return (color:string,shade:string,time:number,strength=.23,halftone=.16,x=0,y=0,reveal=0)=>{
     uniforms.primary.value.set(color);
     uniforms.secondary.value.set(shade);
-    uniforms.phase.value=time; uniforms.strength.value=strength;
+    uniforms.reveal.value=reveal; uniforms.phase.value=time; uniforms.strength.value=strength;
     uniforms.halftone.value=halftone; uniforms.origin.value.set(x,y);
   };
 }

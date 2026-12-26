@@ -93,7 +93,7 @@ function makeVinyl(){
   return {m,ball,shine,echo,dim};
 }
 
-function makeCartridge(s:Studio,base:T.Group){
+function makeCartridge(s:Studio,base:T.Group,detachable:boolean){
   const {chrome,steel,gold,ebony,ivory,canary,lacquer}=s;
   const stand=group(base,3.89,0,-2.10);
   turn(stand,steel,0,0,[[.74,-.42],[.74,-.28],[.70,-.24],[.52,-.24],[.52,.05],[.47,.11],[0,.11]]);
@@ -135,15 +135,17 @@ function makeCartridge(s:Studio,base:T.Group){
   box(head,canary,[0,-.026,.24],[.424,.177,.77],.051);
   box(head,ebony,[0,-.177,.32],[.369,.19,.52],.037);
   box(head,lacquer,[0,-.232,.495],[.317,.103,.263],.023);
-  tube(head,gold,[[0,-.219,.43],[0,-.315,.544],[0,-.386,.529]],.022,14);
+  const stem=tube(head,gold,[[0,-.219,.43],[0,-.315,.544],[0,-.386,.529]],.022,14);
   tube(head,chrome,[[.136,0,.19],[.32,.03,.19],[.437,.214,.19],[.683,.24,.19]],.036,24);
   for(const d of [-1,1]){
     cylinder(head,steel,[d*.102,.061,.354],.049,.025,24);
     box(head,ebony,[d*.102,.075,.354],[.06,.005,.01],0).rotation.y=.74*d;
     tube(head,d<0?lacquer:s.ultramarine,[[d*.057,-.05,-.04],[d*.097,-.176,-.098],[d*.105,-.23,.05],[d*.105,-.19,.177]],.013,14,7);
   }
+  const tip=arm.worldToLocal(head.localToWorld(new T.Vector3(0,-.386,.529)));
+  if(detachable)arm.attach(stem);
   weld(frame);
-  return {hub,arm};
+  return {hub,arm,tip,stem};
 }
 
 function makePlinth(s:Studio,base:T.Group){
@@ -335,11 +337,14 @@ function listeningRoom(s:Studio,base:T.Group){
   };
 }
 
-export function makeDeck(s:Studio){
+// The same gemstone, camera axis and point of contact connect the two scales.
+export const grooveEntry={beat:177.56,scale:.094,eye:[-.49,.527,1.41] as XYZ,at:[0,.451,0] as XYZ};
+
+export function makeDeck(s:Studio,crystal?:T.Group){
   const base=group(s.world);
   base.visible=false;
   const meters=makePlinth(s,base);
-  const {hub,arm}=makeCartridge(s,base);
+  const {hub,arm,tip,stem}=makeCartridge(s,base,!!crystal);
   const platter=group(base);
   const grooves=makeVinyl();
   const reply=makeReply(platter);
@@ -424,6 +429,7 @@ export function makeDeck(s:Studio){
     spindle.scale.y=end?1-smooth(range(b,653.3,653.95)):1;
     spindle.visible=spindle.scale.y>.003;
     hub.rotation.y=yaw; arm.rotation.x=pitch;
+    if(crystal)stem.visible=b>=grooveEntry.beat;
     glint.set(-1.43,.035,3.112); arm.localToWorld(glint);
     sparkle(0,glint,b,.43,1-freeze);
     glint.set(3.84,.65,-2.18);sparkle(1,glint,b,.812,1-freeze);
@@ -462,9 +468,30 @@ export function makeDeck(s:Studio){
       target[0]+=.53*lead-.31*lift;
       target[1]+=.23*lift+.13*lead;
       target[2]-=.2*lift;
-      s.aim(eye,target,
-        mix(47-.7*pulse,35+4*cos(dir*TAU),dip)+5.7*lift,mix(.12+.167*theta,-.24+.44*dir,dip),
-        mix(.75,2.46,dip),mix(.09+f.kick*.18,.08,dip));
+      const fov=mix(47-.7*pulse,35+4*cos(dir*TAU),dip)+5.7*lift,roll=mix(.12+.167*theta,-.24+.44*dir,dip);
+      if(b>174.63&&b<grooveEntry.beat){
+        // Swing down beside the cartridge before magnifying the groove. Log
+        // distance keeps the rate of enlargement finite right up to the tip.
+        const entry=grooveEntry,origin=arm.localToWorld(tip.clone());
+        origin.y=0;
+        if(crystal){
+          crystal.position.copy(origin);crystal.scale.setScalar(entry.scale);
+        }
+        const crane=smooth(range(b,174.63,176.8));
+        const zoom=pow(smooth(range(b,174.74,entry.beat)),1.55);
+        const offset=new T.Vector3(...eye).sub(new T.Vector3(...target));
+        const close=new T.Vector3(...entry.eye).sub(new T.Vector3(...entry.at));
+        const distance=offset.length()*pow(entry.scale*close.length()/offset.length(),zoom);
+        const focus=new T.Vector3(...target).lerp(origin.addScaledVector(new T.Vector3(...entry.at),entry.scale),crane);
+        focus.y+=.164*sin(PI*crane);
+        // Carry the last bounce through the turn, then let it exit cleanly.
+        focus.z+=.87*sin(PI*range(b,174.63,176.16))**2;
+        const from=offset.normalize().lerp(close.normalize(),smooth(range(b,175.04,177.29))).setLength(distance).add(focus);
+        s.aim(from.toArray(),focus.toArray(),mix(fov,49,zoom),mix(roll,-.28,zoom),
+          mix(.75,1.11,zoom),mix(.09+f.kick*.18,.36,zoom));
+      }else{
+        s.aim(eye,target,fov,roll,mix(.75,2.46,dip),mix(.09+f.kick*.18,.08,dip));
+      }
     }else if(shot==='label'){
       s.aim([.18,2.78+.24*sin(u*TAU),.94],[0,.05,0],39+12*u,-.11+.07*sin(b*2),1.63,.08);
     }else if(shot==='sleep'){
@@ -478,7 +505,10 @@ export function makeDeck(s:Studio){
     }else{
       // Match the landing on the first snare at beat 192.
       const handoff=smooth(range(b,190.53,191.97));
-      s.aim([-4.17+u*5,9.366,4.751],[-.934*handoff,0,1.18*handoff],49,-.275+u*.43,1.05,.29*pulse);
+      // Advance both ends of the view axis towards the ball by the same
+      // fraction. Its screen path stays put as it grows to the first drum.
+      const approach=1-exp(-.88*smooth(range(b,190.84,192)));
+      s.aim(lerp3([-4.17+u*5,9.366,4.751],pos,approach),lerp3([-.934*handoff,0,1.18*handoff],pos,approach),49,-.275+u*.43,1.05,.29*pulse);
     }
   }
   return {base,draw};

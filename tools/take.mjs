@@ -1,3 +1,4 @@
+import {FRAMES} from './settings.mjs';
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const label=n=>'element-'+String(n).padStart(5,'0')+'.jpeg';
 fs.mkdirSync(folder,{recursive:true});
 for(const range of process.argv.slice(2)){
  const [first,end]=range.split('-').map(Number);
- if(!Number.isInteger(first)||!Number.isInteger(end)||first<0||end<=first||end>13536)throw Error('Use start-end, exclusive end at most 13536');
+ if(!Number.isInteger(first)||!Number.isInteger(end)||first<0||end<=first||end>FRAMES)throw Error('Use start-end, exclusive end at most '+FRAMES);
  const dir=fs.mkdtempSync(path.resolve(folder,'take-'));
  console.log('Take',first,end,dir);
  const child=spawn(process.execPath,['tools/render.mjs'],{stdio:'inherit',env:{...process.env,ID:id,FORMAT:'jpeg',DIR:dir,FROM:String(first),TO:String(end-1),JOBS:process.env.JOBS||'6'}});

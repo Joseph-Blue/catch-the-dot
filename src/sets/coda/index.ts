@@ -58,7 +58,8 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
    drive(b);show(b);
    const stage=platform.pose(p);
    shaft(p,stage,base.position.y);
-   const core=heavens(p,stage,k);
+   const descent=q(18.52,21.43);
+   const core=heavens(p,stage,k,descent);
 
    const marble=p>=24?(1-q(24,26.53))*.236+.355:
      .34+.221*q(10,12)+.052*(q(16,18)-q(22.5,23.7))+.038*k*q(10,12);
@@ -127,12 +128,16 @@ export function createCoda(renderer:T.WebGLRenderer):SetInstance{
      target[1]+=.479*high+2.536*catchUp;
      target[2]+=1.882*catchUp-1.251*high;
      aim(target,3.846+9.762*lift+1.603*high,.10+.832*pan,.079+.307*lift+1.167*high,41+7*lift+4*high,-.012+.046*t,.93-.43*lift,.041+.063*sin(PI*t),lerp3(pos,target,.713));
-   }else if(p<20){
-     const t=u(16,20);
-     aim([0,5.431+1.72*t,0],15.211+7.773*q(16,17.784)-5.83*t*t,.932+.796*smooth(t),1.553-.176*sin(t*PI),52-3.7*t,.034-.114*smooth(t),.35,.075+.118*t**5);
    }else if(p<24){
-     const t=u(20,24),settle=q(21.823,24);
-     aim([0,6.222-.562*settle,0],21.411+2.65*sin(t*PI)-10.673*settle,1.556-2.133*smooth(t),.335-.224*sin(t*PI)+.036*t,49+t,-.041+.211*smooth(t),.353,.091);
+     // Descend on an arc around the spindle as its rings unfurl. Keeping
+     // radius separate from pitch prevents a push through the outer ring.
+     const open=u(16,20),t=u(20,24),settle=q(21.823,24);
+     const pivot=mix(5.431+1.72*open,6.222-.562*settle,descent);
+     const radius=mix(15.211+7.773*q(16,17.784)-5.83*open*open,21.411+2.65*sin(t*PI)-10.673*settle,descent);
+     const azimuth=.932+.862*smooth(open)-.238*q(20,22)-2.133*smooth(t);
+     const pitch=mix(1.553-.176*sin(open*PI),.335-.224*sin(t*PI)+.036*t,descent);
+     aim([0,pivot,0],radius,azimuth,pitch,mix(52-3.7*open,49+t,descent),
+       mix(.034-.114*smooth(open),-.041+.211*smooth(t),descent),.353,.075+.016*descent);
    }else{
      const t=u(24,28);
      s.aim(lerp3([-5.61,9.552,8.616],[-3.55,6.69,6.41],q(24,28)),[-.61*t,5.66*(1-t)+.461*4*t*(1-t),0],50,.17-.351*sin(t*PI),.532+1.098*t,.321*(1-t),lerp3(pos,[-.61,0,0],q(25.5,28)));

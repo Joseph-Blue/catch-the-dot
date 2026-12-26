@@ -80,7 +80,7 @@ function bend(g:T.PlaneGeometry,t:number){
  }
  p.needsUpdate=true;g.computeVertexNormals()
 }
-function folder(s:Studio,root:T.Group,side:number,level=false) {
+export function folder(s:Studio,root:T.Group,side:number,level=false) {
  const g=group(root,side*3.54,.65,.81);
  const trim=paint('#56332c',.26,.064),cover=paint('#ffce2f',.28,.03),high=paint('#ffea72',.24),dark=paint('#e68b21',.38),card=paint('#fffbed');
  const back=group(g,0,-.59,-.12);
@@ -107,12 +107,17 @@ function folder(s:Studio,root:T.Group,side:number,level=false) {
  box(front,s.ebony,[-.431,.697,.117],[.468,.037,.009],.004);
  box(front,s.lacquer,[.756,.343,.107],[.253,.253,.036],.01);
  weld(front);
+ if(level){
+  back.name='receiver-back';
+  files.name='receiver-pages';
+  front.name='receiver-flap';
+ }
  return (b:number,p:number,jitter:number)=>{
   const hit=Math.exp(-frac(b/2)*9);
   front.rotation.x=side*(.03*hit)+.32+.33*p;front.rotation.z=.028*side*hit;
   g.rotation.y=-side*(.18+.055*Math.sin(b*1.57));g.rotation.z=side*(.01+.046*Math.sin(b*1.57));
   if(level)g.rotation.set(0,0,0);
-  files.position.y=-.59+.107*p+.25*hit;files.rotation.x=.04+.08*p;
+  files.position.y=-.59+.107*p+.25*hit;files.rotation.x=level?-.08:.04+.08*p;
   g.position.z=.81+.21*hit;g.position.y=.65-.07*hit+.053*jitter;
   g.scale.set(1+.06*hit,1-.146*hit,1);
  }
@@ -230,22 +235,22 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   const t=beat-232;
   const escape=smooth(30,34,t);
   sky.time.value=t*.089;sky.night.value=smooth(26,39,t);sky.rise.value=smooth(34,46,t);
-  const minimizing=handoff.begin(f);
+  const windowMove=handoff.begin(f),opening=windowMove?.opening;
   animateRain(f);
   incoming.visible=t<1.76;outgoing.visible=t>=30;
-  const flight=ride(t,minimizing);
+  const flight=ride(t,!!windowMove);
   if(flight){
    computer(t,false);
    desk.visible=false;
    for(const o of copies)o.visible=false;
-   if(!minimizing){s.draw(renderer,f);return}
+   if(!windowMove){s.draw(renderer,f);return}
    handoff.capture(f,flight.ball);
    flight.world.visible=false;
   }
   computer(t,true);
   // Leave the last letter in mid-flight. Its onward movement continues
   // in the glider shot, and the recipient catches it only after that ride.
-  const boarding=t>=10&&t<11.97;
+  const boarding=t>=10&&(t<11.97||opening);
   const phase=boarding?.19*(t-10):frac(t/2);
   const drop=boarding?.55:0;
   const hold=smooth(21.4,22.05,t)-smooth(28.7,29.5,t);
@@ -275,6 +280,17 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   const perch=smooth(4,4.52,t)*(1-smooth(9.97,10.22,t));
   const pocket=smooth(30,30.25,t);
   ruby.position.set(-3.53+7.06*ridePhase-.37*wait,.91+(1.24-drop)*loft+(.32+bob)*perch-.24*pocket,1.47+.79*loft-.43*pocket);
+  // Bounce on the hinged lip three times before boarding the last sheet.
+  if(t>4&&t<11.62){
+   const hop=arc(frac((t+.5)/2)),spring=smooth(4.08,4.54,t)*(1-smooth(10.06,10.75,t));
+   const lip=1.279-.037*smooth(5.5,7.5,t)+.013*smooth(7.5,9.5,t);
+   ruby.position.y=lerp(ruby.position.y,lip+.25*hop,spring);
+   ruby.position.z+=.14*(1-smooth(4.15,4.5,t))+spring*(.08+.21*smooth(0,.48,hop))
+     +.25*smooth(10.28,10.91,t)*(1-smooth(11.23,11.62,t));
+  }
+  // Give the sheet room to turn edge-on, before the ball drops into the receiving folder.
+  ruby.position.y+=.26*smooth(28.69,28.98,t)*(1-smooth(29.12,29.35,t))
+    +.049*smooth(29.2,29.36,t)*(1-smooth(29.43,29.65,t));
   ruby.visible=t>4;
   ruby.scale.setScalar((.86+.1*kick)*(1-smooth(30,31.7,t)));
   copies.forEach((o,j)=>{
@@ -306,9 +322,9 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
   let eye:XYZ=[0,0,9.66],atPoint:XYZ=[0,0,.35],roll=0,fov=43.3;
   if(t>=31.5){s.draw(renderer,f);return}
   const blur=.65,rush=kick*.07;
-  if(t<12){
+  if(t<12||opening){
    // One steady establishing shot, with an uninterrupted dolly towards the
-   // sending folder. The next cut leaves the desk for the paper's POV.
+   // sending folder. Keep the dolly and paper moving as the window opens.
    const z=1-smooth(0,4.4,t),u=smooth(3.5,12,t);
    eye=[.69*z-1.46*u,.38*z+.42*u,9.86-.96*z-.52*u];
    roll=-.087*z+.016*u;atPoint=[-.25*u,.04*u,.35];
@@ -320,7 +336,7 @@ export function createTransfer(renderer:T.WebGLRenderer):SetInstance {
    atPoint=[.07,-.16*track*(1-pull),.2];fov=43+track*(1-pull)*1.46;
   }
   s.aim(eye,atPoint,fov,roll,blur,rush);
-  if(minimizing)handoff.arrive(f,ruby);
+  if(windowMove)handoff.compose(ruby,windowMove);
   s.draw(renderer,f);
  }
  return {draw,dispose(){handoff.dispose();s.dispose()}}

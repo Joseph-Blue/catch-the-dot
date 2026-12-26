@@ -292,5 +292,5 @@ export function makeBrass(s:Studio){
       s.aim([.076,16.8-1.8*sin(u*PI),.13],[0,2.93,0],50-.81*bend,-.94+1.47*u,.78);
     }
   }
-  return {base,draw};
+  return {base,draw,dot};
 }

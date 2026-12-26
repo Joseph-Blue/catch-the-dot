@@ -98,7 +98,7 @@ export function makeWheels(s:Studio){
   weld(root);
   return root;
  });
- const ball=dome(stage,s.dotPaint,[0,0,0],.43,64);
+ const ball=dome(base,s.dotPaint,[0,0,0],.43,64);
  const lamp=dome(stage,s.canary,[0,0,0],.172,40);
  const rays=group(base);
  const radial=texture(512,c=>{
@@ -110,13 +110,14 @@ export function makeWheels(s:Studio){
    }
    for(let j=0;j<120;j++)spark(c,1000*hash(j*3),1000*hash(j*3+1),5+10*hash(j*3+2),bone);
  });
- const backdrop=mesh(rays,new T.PlaneGeometry(87,87),new T.MeshBasicMaterial({map:radial}),0,0,-12);
+ const edge=new T.Plane(new T.Vector3(0,1,0));
+ const backdrop=mesh(rays,new T.PlaneGeometry(87,87),new T.MeshBasicMaterial({map:radial,clippingPlanes:[edge]}),0,0,-12);
  backdrop.castShadow=false;backdrop.receiveShadow=false;
  // A quick card wipe from the previous press, always aligned to the camera.
  const sheet=mesh(base,new T.PlaneGeometry(2.1,1.34),paper);
  sheet.castShadow=false;sheet.receiveShadow=false;
  const seq=lyrics[49].words.map(([t])=>beatAt(t));
- function draw(f:FrameState){
+ function draw(f:FrameState,withdraw=0){
   const b=f.beat,dt=b-400;
   const blink=seq.reduce((a,t)=>a+exp(-7*abs(b-t)),0),kick=clamp(blink*.6+f.kick*.47);
   const returnLever=smooth(1.44,1.93,dt);
@@ -139,10 +140,16 @@ export function makeWheels(s:Studio){
   ball.scale.set(1+.14*kick,1-.11*kick,1);
   lamp.position.set(pointer.position.x,-1.51,2.6);
   rays.rotation.z=dt*.087;
+  // Hinge the whole escapement back at its upper chrome rail. As the
+  // lower rail lifts it opens a matching slit in the sunburst behind it.
+  const angle=stage.rotation.x=1.43*withdraw,c=cos(angle),v=sin(angle);
+  stage.position.set(0,3.2*(1-c)+2.17*v+3.41*withdraw*withdraw,2.17*(1-c)-3.2*v);
   // No reverse angle on the second trip of the escapement.
   const dolly=smooth(-.18,4.27,dt);
   s.aim([lerp(-1.83,.83,dolly),lerp(-.19,.53,dolly),lerp(8.13,9.45,dolly)],
     [lerp(-.56,.06,dolly),lerp(.085,-.09,dolly),2.1],41,lerp(-.048,.018,dolly),1.12,0);
+  const eye=s.camera.position,y=stage.position.y-3.1*c-2.1*v,z=stage.position.z-3.1*v+2.1*c;
+  edge.constant=-eye.y-(y-eye.y)*(eye.z-backdrop.position.z)/(eye.z-z);
   sheet.visible=dt<.48;
   if(sheet.visible){
    seal.update(b);
@@ -152,5 +159,5 @@ export function makeWheels(s:Studio){
    sheet.position.set(-1.54*pos,1.12*pos,-1).applyQuaternion(s.camera.quaternion).add(s.camera.position);
   }
  }
- return {base,draw};
+ return {base,draw,ball};
 }

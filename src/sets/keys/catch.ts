@@ -3,6 +3,7 @@ import {stroke,cloth} from './elastic';
 import {perform} from '../../acting';
 import {stadium} from './props';
 import * as T from 'three';
+import {fanfare} from '../vinyl/change';
 import type {FrameState} from '../../types';
 import {TAU,cue,beatAt,hash,ramp,smooth,pop,arc,lerp,frac} from '../../time';
 import {Studio,group,mesh,box,ring,dome,cylinder,turn,weld,paint,print,texture,paper,annulus,flat,blue,red,milk,yellow,ink} from '../vinyl/studio';
@@ -87,6 +88,10 @@ function trampoline(s:Studio,parent:T.Group){
   };
 }
 
+// Start on the same side as the overhead shot. Keep the open ends of
+// the hoops with the lens, then meet the original brass shot exactly.
+const heading=(u:number)=>(-2.96+2.37*u)*smooth(0,.89,u);
+
 /** Open the front of each gate so the pilot looks through it on the way up. */
 function launch(s:Studio,parent:T.Group){
   const base=group(parent);
@@ -124,16 +129,17 @@ function launch(s:Studio,parent:T.Group){
   weld(flare);
   return (b:number)=>{
     base.visible=b>=31.85;
-    const caught=smooth(34.76,35.9,b);
+    const caught=smooth(34.76,35.76,b);
+    const retract=smooth(35.43,36,b);
     // Bring the brass bell up from beneath the marble. Expanding it at its
     // final height would draw a small gold ring across the pilot's eyes.
-    flare.position.y=lerp(18.36,20.28,caught);
+    flare.position.y=lerp(18.36,20.28,caught)-1.25*retract;
     flare.visible=b>34.76;
-    flare.scale.setScalar(caught*1.237);
+    flare.scale.setScalar(caught*1.237*(1-retract));
     rings.forEach((m,j)=>{
       const t=b-31.85-j*.39;
-      m.position.y=4+j*3.58+caught*(.23*j-1.8);
-      const pan=-2.96+2.37*ramp(32,36,b);
+      m.position.y=4+j*3.58+caught*(.23*j-1.8)-12.3*smooth(35.18+.026*j,35.92,b);
+      const pan=heading(ramp(32,36,b));
       m.rotation.set(.25*sin(j+b*1.02),pan+.13*sin(b*2+j),.15*cos(j+b),'YXZ');
       m.scale.setScalar(pop(ramp(0,.54,t))+.91*smooth(.63,1.64,t));
     });
@@ -142,7 +148,9 @@ function launch(s:Studio,parent:T.Group){
 
 export function makeCatch(s:Studio,type:TypeCase){
   const stage=group(s.world), sky=backdrop(stage), flash=glints(stage,9);
-  const venue=stadium(s,stage);
+  const seats=group(stage),venue=stadium(s,seats);
+  const skyBlue=new T.Color('#2337f5'),skyLight=new T.Color('#419dfb');
+  const skyRed=new T.Color('#ff431f'),skyGold=new T.Color('#ffac38'),tint=new T.Color();
   const set=trampoline(s,stage), hoops=launch(s,stage);
   const ball=dome(stage,s.dotPaint,[0,0,0],.673,80);
   const line=type.line(stage,'稳稳地接住你',s.ivory,s.ebony);
@@ -168,6 +176,7 @@ export function makeCatch(s:Studio,type:TypeCase){
     const local=stretch/perform(f.t,b).stretch;
     ball.scale.set(1/Math.sqrt(local),local,1/Math.sqrt(local));
     set(f.t,state);hoops(b);venue(b);
+    seats.position.y=-14*smooth(31.24,32,b);
     const liftTitle=smooth(27.77,29.27,b);
     line.root.visible=b<32&&f.captions!==false;
     line.chars.forEach((obj,i)=>{
@@ -182,22 +191,29 @@ export function makeCatch(s:Studio,type:TypeCase){
       const size=1.652*v*(1+.05*impulse)*(1-leave);
       obj.scale.set(size,size*(1+.063*sin(i+b*2.5)),size*1.4);
     });
+    const angle=heading(u),cx=cos(angle),sx=sin(angle);
+    const keepClear=smooth(31.9,32.82,b);
     dots.forEach((obj,i)=>{
       const t=frac(hash(i)+b*.216);
       const a=i*TAU/58+b*.38;
       const r=4.91+2.95*hash(i+427)+1.67*arc(t);
       const px=r*cos(a),py=lift+2+6*(1-2*t);
-      const away=(1-smooth(4.65,6.11,abs(px)))*(1-smooth(31.9,32.82,b));
-      obj.position.set(px,py,lerp(r*sin(a)*.689-2,-6.5,away));
+      const away=(1-smooth(4.65,6.11,abs(px)))*(1-keepClear);
+      const pz=lerp(r*sin(a)*.689-2,-6.5,away);
+      // Keep the confetti clear of the launch lane as the camera turns.
+      const clear=keepClear*(1-smooth(1.3,2.66,abs(px*cx-pz*sx)))*Math.max(0,px*sx+pz*cx+1);
+      obj.position.set(px-clear*sx,py,pz-clear*cx);
       obj.rotation.set(a*4,b*2+i,t*16);
-      obj.scale.setScalar(arc(t)*(1.156+impulse*.456));
+      obj.scale.setScalar(arc(t)*(1.156+impulse*.456)*(1-smooth(35.38,35.93,b)));
     });
     for(let i=0;i<9;i++){
       const a=i*TAU/9+.34*b;
       flash(i,tmp.set(4.39*sin(a),.14,4.39*cos(a)),b,1.63);
     }
+    const warm=smooth(31.14,32.22,b);
+    sky('#'+tint.lerpColors(skyBlue,skyRed,warm).getHexString(),
+      '#'+tint.lerpColors(skyLight,skyGold,warm).getHexString(),.03*b*warm,.107*warm,lerp(.035,.114,warm),0,0,smooth(fanfare,35.98,b));
     if(b<27.85){
-      sky('#2337f5','#419dfb',0,0,.035);
       // Carry both dolly paths through the cut between impacts.
       // Their tangents match the original shots at the ends of the handoff.
       const cut=25.4, handoff=smooth(cut-1.08,cut+1.08,b);
@@ -208,19 +224,27 @@ export function makeCatch(s:Studio,type:TypeCase){
       s.aim([blend(-4.008+q*3.85,3.56-5.59*r),blend(3.89+q*.92,5.521-.65*r),blend(6.37+q*1.28,8.41+r*.721)],
         [blend(-3.06+1.13*q,0)+1.37*entry-.36*catchDown,blend(2.017,1.92)-.935*catchDown-.32*entry,0],
         blend(43.22-1.328*impulse,44-1.57*impulse),blend(-.158+.255*q,.161-.273*r),blend(1.11,1.174),blend(.21,.084)*impulse);
-    }else if(b<32){
+    }else if(b<31.04){
       const v=smooth(27.85,29.45,b),q=ramp(27.85,32,b);
-      sky('#2337f5','#419dfb',0,0,.035);
       const a=.017*sin(q*TAU);
       s.aim([lerp(-2.03,2.15*sin(a),v),lerp(4.871,12.65+.86*q,v)+.215*arc(v),lerp(9.131,.39,v)],[0,1.92-v*1.59+.19*arc(v),-1.04*v-.27*arc(v)],
         44+v*5+1.28*arc(v)-impulse,-.112*(1-v)+.158*sin(q*TAU),.92,.185*arc(v));
     }else{
-      sky('#ff431f','#ffac38',.03*b,.107,.114);
-      const a=-.59-2.37*(1-u);
-      const dist=5.85+7.72*u;
-      const h=1.11+2.78*sin(PI*u)+3.25*u;
-      s.aim([sin(a)*dist,y+h,cos(a)*dist],[0,y-1.793*u+.193*(1-smooth(0,.19,u)),0],49-1.04*impulse,.253*sin(TAU*u)-.22*u,1.33,.126*impulse+.36*arc(u),[0,y,0]);
+      // Crane down along an arc around the last landing. An angular blend
+      // keeps the lens outside the rim and avoids crossing the vertical.
+      const q=ramp(27.85,32,b),drop=smooth(31.04,32.26,b);
+      const startX=2.15*sin(.017*sin(q*TAU)),startY=12.65+.86*q-.33;
+      const forward=Math.hypot(startX,1.43),dist=5.85+7.72*u;
+      const focusY=y-1.793*u+.193*(1-smooth(0,.19,u));
+      const h=y+1.11+2.78*sin(PI*u)+3.25*u-focusY;
+      const pitch=lerp(Math.atan2(startY,forward),Math.atan2(h,dist),drop);
+      const yaw=lerp(Math.atan2(startX,1.43),heading(u),drop);
+      const radius=lerp(Math.hypot(startY,forward),Math.hypot(h,dist),drop);
+      const d=radius*cos(pitch),cy=lerp(.33,focusY,drop),cz=-1.04*(1-drop);
+      s.aim([sin(yaw)*d,cy+radius*sin(pitch),cz+cos(yaw)*d],[0,cy,cz],
+        49-(1+.04*drop)*impulse,lerp(.158*sin(q*TAU),.253*sin(TAU*u)-.22*u,drop),
+        lerp(.92,1.33,drop),drop*(.126*impulse+.36*arc(u)),[0,lerp(cy,y,drop),cz]);
     }
   }
-  return {stage,draw};
+  return {stage,draw,ball};
 }

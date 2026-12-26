@@ -8,7 +8,7 @@ type Lens={
   x:number,y:number,roll:number,aperture:number,
   sun:number,height:number,radius:number,lift:number
 };
-function travel(a:Lens,b:Lens,q:number):Lens{
+export function travel(a:Lens,b:Lens,q:number):Lens{
   if(q<=0)return a;
   if(q>=1)return b;
   const mix=(key:Exclude<keyof Lens,'aim'>)=>lerp(a[key],b[key],q);

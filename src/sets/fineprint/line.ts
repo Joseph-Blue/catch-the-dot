@@ -11,6 +11,7 @@ const {sin,cos,exp,abs}=Math;
 const words=['通常来说','大体而言','在合理范围上'];
 const tone=[bone,yellow,'#75efed','#ff9cba'];
 const tapePitch=2.34,tabWidth=4.93, tabHeight=2;
+const typeSize=(k:number)=>Math.min(174,713/words[k].length);
 
 // Metallic guide rails, pinned continuous forms and an incoming perforator.
 function stock(k:number,q:number){
@@ -28,7 +29,7 @@ function stock(k:number,q:number){
    plain(c,'0'+(k+1),770,68,44,fg,'mono');
    spark(c,838,64,29,red,0,9,.64);
    line(c,278,64,716,64,fg,4);
-   plain(c,word,493,211,Math.min(174,713/word.length),fg);
+   plain(c,word,493,211,typeSize(k),fg);
    for(let i=0;i<18;i++)line(c,134+40*i,348,164+40*i,348,fg,5);
  },312);
  const mat=print(tex);mat.emissiveMap=tex;mat.emissive.setScalar(.11);return mat;
@@ -119,6 +120,11 @@ export function makeLine(s:Studio){
  });
  const background=mesh(base,new T.SphereGeometry(47,18,12),new T.MeshBasicMaterial({side:T.BackSide,color:'#0921bb'}));
  background.castShadow=background.receiveShadow=false;
+ // A narrow stripe of red ink follows the syllables on the printed stock.
+ const inkBar=flat('#dd2036');
+ const track=mesh(frame,new T.PlaneGeometry(1,.043).rotateX(-PI/2),inkBar);
+ const head=mesh(frame,new T.PlaneGeometry(1,.109).rotateX(-PI/2),inkBar);
+ for(const m of [track,head])m.castShadow=m.receiveShadow=false;
  const starts=[51,55].map(id=>[...lyrics[id].words,...lyrics[id+1].words].map(([t])=>beatAt(t)));
  const pitch=(i:number)=>i>=8?.48:.81;
 
@@ -133,12 +139,22 @@ export function makeLine(s:Studio){
   // strip, so the viewer can follow the ball through the change of lens.
   const glide=smooth(0,1,u),leave=out&&!again?glide:0;
   const x=lerp(xAt(i),out?0:xAt(i+1),glide)-2.61*leave;
-  const advance=(t*.58+smooth(2,2.49,t)*.42+smooth(4.22,4.86,t)*.45+(again?.162*t:.0));
+  // Pull the proof slips through the gap between phrases. The slower feed
+  // under each sung line keeps the marked type just in front of the ball.
+  const advance=again
+    ? .95+.29*t+1.08*smooth(2.14,2.96,t)+.45*smooth(4.82,5.44,t)
+    : .5+.20*t+1.61*smooth(2.08,2.86,t)+1.34*smooth(4.20,5.05,t);
+  // Outer rollers keep feeding all eight side proofs at their original rate.
+  const outer=1.1*(.742*t+.42*smooth(2,2.49,t)+.45*smooth(4.22,4.86,t));
 
   const zoom=smooth(5.46,7.82,t);
   const lift=1.25*leave,drift=leave*(1.45-.27*hop);
-  const z=.97+.7*sin(.86*t)+.22*hop-zoom*.39-drift;
-  const y=.515+hop*(out?1:i===3||i===7?1.71:.828)-.09*hit+lift;
+  // On the first two big leaps, land on the far edge of the fresh ticket.
+  const leap=(j:number)=>smooth(table[j-1],table[j],b)*(1-smooth(table[j],table[j+2],b));
+  const back=again?0:3.38*leap(4)+2.36*leap(8);
+  const z=.97+.7*sin(.86*t)+.22*hop-zoom*.39-drift-back;
+  const height=i===7&&!again?1.13:1.71;
+  const y=.515+hop*(out?1:i===3||i===7?height:.828)-.09*hit+lift;
   const center:XYZ=[x,y,z];
   ball.position.set(...center);
   ball.scale.set(1+.09*hit,1-.18*hit+.064*hop,1+.08*hit);
@@ -165,12 +181,24 @@ export function makeLine(s:Studio){
      tab.material=proofs[again?reverse[proof]:proof];
    }else tab.material=stocks[taps[j]][j%4];
    for(const {cards,d} of twins){
-    cards[j].position.set(0,.018,(mod(j+advance*1.1+d*.32,taps.length)-10)*tapePitch);
+    cards[j].position.set(0,.018,(mod(j+outer+d*.32,taps.length)-10)*tapePitch);
     cards[j].material=j%2?stocks[mod(1-j+d,3)][(j+1)%4]:proofs[(d<0?5:9)+mod((10-j)/2,4)];
    }
   }
+  // Follow one ticket per line even when another copy enters the shot.
+  const key=i<4?0:i<8?1:2,start=key*4;
+  const ticket=tabs[10-2*key];
+  const unit=tabWidth/1000,em=unit*typeSize(key);
+  const left=-7*unit-em*words[key].length/2;
+  const written=i-start+(i>start?smooth(0,.17,impact):1);
+  const textZ=ticket.position.z+211*unit-.5*tabHeight+.55*em+.039;
+  track.visible=head.visible=f.captions!==false;
+  track.position.set(left+.5*em*written,.026,textZ);
+  track.scale.x=written*em;
+  head.position.set(left+(written-.5)*em,.027,textZ);
+  head.scale.x=.85*em;
   for(const {axle,d,g} of twins){
-   axle.rotation.x=advance*tapePitch/1.113*1.1;
+   axle.rotation.x=outer*tapePitch/1.113;
    g.rotation.z=d*.05;
    g.position.y=-.66;
   }

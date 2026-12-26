@@ -1,7 +1,7 @@
 import {desk} from './props';
 import * as T from 'three';
 import paths from '../../data/typepaths.json';
-import {group,mesh,paint,box,weld,Studio,XYZ,flat,Material,ink,texture,dome} from '../vinyl/studio';
+import {group,mesh,paint,box,weld,Studio,lerp3,flat,Material,ink,texture,dome} from '../vinyl/studio';
 import {lerp,hash,ramp,smooth} from '../../time';
 import {plain,bone,blue,spark,dot,arrow} from '../../art/draw';
 const source=paths as Record<string,(string|number)[][]>;
@@ -60,9 +60,9 @@ export function mkKeyboard(s:Studio){
  const panel=texture(1024,c=>{
   c.fillStyle='#121021';c.fillRect(0,0,1000,1000);
   c.scale(1,5.2);
-  spark(c,103,94,68,'#59f6f3',0,8,.34);
-  plain(c,'LLM',268,93,130,'#fff5c9','mono');
-  plain(c,'AGENT',702,94,131,'#8ef9f8','mono')
+  spark(c,87,84,59,'#59f6f3',0,8,.34);
+  plain(c,'CODEX',352,84,121,'#fff5c9','mono');
+  plain(c,'AGENT',770,84,121,'#8ef9f8','mono')
  },196);
  const v=mesh(body,new T.PlaneGeometry(3.71,.713),new T.MeshBasicMaterial({map:panel}),-4.45,3.115,.154);v.castShadow=false;
  const lit=Array.from({length:3},(_,j)=>dome(body,j===0?s.lacquer:glowMint,[5.812+j*.45,3.12,.166],.133,24));
@@ -142,9 +142,12 @@ export function mkKeyboard(s:Studio){
   ball.scale.z*=1+.104*bounce-1.9*squish;
   const follow=smooth(1,2.6,b);
   const lift=smooth(2.73,3.8,b);
-  const eye:XYZ=b<1?[x-.71,y-1.16-1.98*smooth(-.5,.32,b),5.13+q*4.62]:[2.7+follow*2.96-lift*5.55,-6.61+1.44*follow+lift*4.93,7.75-3.74*follow+lift*6.66];
-  const center:XYZ=b<1?[x+1.28*(1-smooth(-.34,.53,b)),y-.113,1.46]:[x+.07,y+.04,1.14+lift*6.66];
-  s.aim(eye,center,b<1?42:60-15*follow+8*lift,b<1?-.175+.13*b:.172-.44*follow+lift*.71,1.4,lift*.41+.15*hit,[x,y,z]);
+  // Pull out over the R-to-M bounce without jumping to a second lens.
+  const wide=smooth(.26,1.59,b);
+  const eye=lerp3([x-.71,y-1.16-1.98*smooth(-.5,.32,b),5.13+q*4.62],
+    [2.7+follow*2.96-lift*5.55,-6.61+1.44*follow+lift*4.93,7.75-3.74*follow+lift*6.66],wide);
+  const center=lerp3([x+1.28*(1-smooth(-.34,.53,b)),y-.113,1.46],[x+.07,y+.04,1.14+lift*6.66],wide);
+  s.aim(eye,center,lerp(42,60-15*follow+8*lift,wide),lerp(-.175+.13*b,.172-.44*follow+lift*.71,wide),1.4,lift*.41+.15*hit,[x,y,z]);
  }
  return {stage,draw,deck,keys}
 }

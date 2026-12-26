@@ -58,7 +58,8 @@ export function mechanism(s:Studio,fixed:T.Group,width:number){
 
   // A second, recessed bank of organ pipes through the open harp frame.
   // Rolled lips, cut mouths and alternating enamel fins catch the moving light.
-  box(fixed,indigo,[0,2,-4.24],[38,9,.24]);
+  box(fixed,indigo,[0,.75,-4.24],[38,6.5,.24]);
+  box(fixed,s.brass,[0,4,-4.24],[38,.11,.28]);
   box(fixed,iris,[0,-.15,-3.19],[38,.45,2.05]);
   for(let i=-18;i<=18;i++){
     const x=i*width+.47;

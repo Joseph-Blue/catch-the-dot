@@ -160,7 +160,7 @@ export function choices(){
       return [lerp(px,dx,a)+bend*(space?91:-95),lerp(py,dy,a)+bend*(space?69:-142)] as const;
     };
     const [x,y]=path(q);
-    const flight=Math.sin(Math.PI*q),size=lerp(68,water?77:space?101:79,q)+flight*19;
+    const flight=Math.sin(Math.PI*q),size=lerp(68,water?77:space?97.43:79,q)+flight*19;
     const scale=c.canvas.width/1920;
     if(flight>.001){
       c.save();c.globalCompositeOperation='lighter';

@@ -34,7 +34,8 @@ function ribbon(s:Studio,n:number,clearance:(point:T.Vector3)=>number){
  const item=new T.Mesh(spine,mat);s.world.add(item);item.frustumCulled=false;
  const locations=Array.from({length:samples},()=>new T.Vector3());
  const tangent=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),p=new T.Vector3();
- return (b:number)=>{
+ return (b:number,opacity:number)=>{
+  mat.opacity=opacity;
   const d=n===0?.316:.245;
   for(let i=0;i<samples;i++)locations[i].set(...positionAt(max(start(b),b-i*d/(samples-1))));
   const speed=Math.min(1,locations[0].distanceTo(locations[samples-1])/.68);
@@ -95,10 +96,10 @@ export function flashes(s:Studio,glow:T.Texture){
  const warm=new T.Color('#ff7f13'),cool=new T.Color('#fff8d4');
  for(let i=0;i<37;i++)pieces.setColorAt(i,warm.clone().lerp(cool,seed(i*3.792)));
  const spark=new T.PointLight('#ffd982',2.22,3.2,2);cluster.add(spark);spark.position.y=.86;
- return (b:number)=>{
+ return (b:number,trail=1)=>{
   center.set(...positionAt(b));
   ray.copy(center).sub(s.camera.position);
-  trails[0](b);trails[1](b);
+  trails[0](b,trail);trails[1](b,trail);
   const startTime=eventList.findLast(t=>b>=t),life=.66;
   cluster.visible=!!startTime&&b-startTime<life&&startTime>=start(b);
   if(!startTime||!cluster.visible)return;

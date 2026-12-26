@@ -3,7 +3,7 @@ import {XYZ,group,box,mesh,cylinder,ring,dome,weld,PI,TAU,cos,sin,V} from '../vi
 import {clamp} from '../../time';
 import {Paints,BASE,bar,strut} from './world';
 const X=4.83,level=7.36;
-export function crane(parent:T.Group,m:Paints,mirror=false){
+export function crane(parent:T.Group,m:Paints,mirror=false,relay=false){
  const base=group(parent),rig=group(base,X,0,0);
  const prime=mirror?m.orange:m.canary;
  for(const a of [-1,1]){
@@ -51,16 +51,19 @@ export function crane(parent:T.Group,m:Paints,mirror=false){
  }
  weld(tri);
  const line=Array.from({length:2},()=>cylinder(base,m.black,[0,0,0],.033,1,10));
- const hold=group(base),holder=group(hold);
- box(holder,m.black,[0,.49,0],[.758,.479,.371],.08,2);
- box(holder,prime,[0,.524,0],[.854,.405,.416],.054,1);
- mesh(holder,new T.PlaneGeometry(.769,.242),m.stripe,0,.532,.21);
+ // The load hoist has a plunger inside its latch. On the relay jibs the
+ // plunger retracts above the eye so the stretched ball can sit inside it.
+ const rise=relay?.204:0;
+ const hold=group(base),holder=group(hold),head=group(holder,0,rise,0);
+ box(head,m.black,[0,.49,0],[.758,.479,.371],.08,2);
+ box(head,prime,[0,.524,0],[.854,.405,.416],.054,1);
+ mesh(head,new T.PlaneGeometry(.769,.242),m.stripe,0,.532,.21);
  for(const i of [-1,1]){
-  cylinder(holder,m.steel,[i*.283,.491,.229],.046,.054,12).rotation.x=PI*.5;
-  box(holder,m.black,[i*.28,.742,0],[.12,.109,.16],.039,1);
+  cylinder(head,m.steel,[i*.283,.491,.229],.046,.054,12).rotation.x=PI*.5;
+  box(head,m.black,[i*.28,.742,0],[.12,.109,.16],.039,1);
  }
- cylinder(holder,m.steel,[0,.283,0],.11,.397,24);
- const rim=ring(holder,m.chrome,[0,.014,0],.408,.044,56,8,TAU*.91);rim.geometry.rotateX(PI*.5);rim.rotation.z=PI*.2;
+ cylinder(holder,m.steel,[0,relay?.455:.283,0],.11,relay?.13:.397,24);
+ const rim=ring(holder,m.chrome,[0,relay?0:.014,0],relay?.426:.408,.044,56,8,TAU*.91);rim.geometry.rotateX(PI*.5);rim.rotation.z=PI*.2;
  weld(holder);
  const pendants=Array.from({length:4},()=>cylinder(base,m.black,[0,0,0],.027,1,9));
  const up=new T.Vector3(0,1,0);
@@ -69,12 +72,12 @@ export function crane(parent:T.Group,m:Paints,mirror=false){
   const d=b.sub(a);o.scale.y=Math.max(.003,d.length());
   o.quaternion.setFromUnitVectors(up,d.normalize())
  }
- return {base,hold,draw(x:number,y:number,swing:number,spread:number,match:number,attachment=1){
-   const top=y+.74;
+ return {base,hold,draw(x:number,y:number,swing:number,spread:number,match:number,attachment=1,recess=0){
+   const top=y+.74+rise;
    const wobble=clamp(swing*.56,-.91,.91);
    tri.position.x=x+wobble;
-   hold.position.set(x,y,0);hold.rotation.z=.092*swing;
-   line.forEach((o,i)=>{const dx=i===0?-.279:.279;rope(o,[x+dx,top,0],[x+wobble+dx,level-.14,0])});
+   hold.position.set(x,y,-recess);hold.rotation.z=.092*swing;
+   line.forEach((o,i)=>{const dx=i===0?-.279:.279;rope(o,[x+dx,top,-recess],[x+wobble+dx,level-.14,0])});
    pendants.forEach((o,i)=>{
     const dx=(i%2?1:-1)*1.51,dz=i>1?1.15:-1.15;
     const tilt=match*dx;

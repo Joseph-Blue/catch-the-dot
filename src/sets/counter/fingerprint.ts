@@ -3,8 +3,8 @@ import {font,line,type Ctx} from '../../art/draw';
 // Confidence in this shot is an in-world readout, independent of the boat's
 // next-token sampler. The displayed numbers and fills come from the same row.
 const matches=[
- ['gpt-6.3-astra',97.0],
- ['gpt-6.2-astra',2.9],
+ ['gpt-6.3-astra',63.7],
+ ['gpt-6.2-astra',36.2],
  ['gpt-6.2-sol',.1],
  ['gpt-6-astra/6.1-sol',0],
  ['gpt-5.6-luna',0]

@@ -257,7 +257,8 @@ export const createSorter:SetFactory=renderer=>{
    p.rotation.set(a+4*t,t*5+i,a+t);
   }
   wash.material.color.set(b<81?'#ffdc35':'#ebdcc2');
-  wash.material.opacity=1-smooth(80.445,80.58,b)+smooth(90.565,90.72,b);
+  // Let the moving seal dissolve all the way to the parcel's blank sheet.
+  wash.material.opacity=1-smooth(80.445,80.58,b)+smooth(90.565,90.78,b);
   wash.visible=wash.material.opacity>0;
   s.draw(renderer,f);
  },dispose(){wash.material.dispose();wash.geometry.dispose();s.dispose()}}

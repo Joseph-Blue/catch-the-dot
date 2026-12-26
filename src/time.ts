@@ -1,8 +1,9 @@
 import type { FrameState } from './types';
 import feature from './data/features.json';
+import film from './data/film.json';
 import score from './data/beat.json';
 import libretto from './data/lyrics.json';
-export const FPS=50;
+export const FPS=film.fps;
 export const DURATION=feature.duration;
 export const FRAMES=Math.round(DURATION*FPS);
 export const TAU=Math.PI*2;

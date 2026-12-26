@@ -1,7 +1,7 @@
-import {cast} from '../../src/acting/eyes';
-// A dedicated still camera in the paper-plane galaxy. Geometry, flight paths,
-// lighting, optical bloom, and the red period are all shared with the MV.
+// A dedicated camera in the MV’s paper-plane galaxy. The flight, cast,
+// new rim lights and three stages of optical bloom stay in one lens.
 import * as T from 'three';
+import {cast} from '../../src/acting/eyes';
 import {V,makeUniforms,free,target} from '../../src/sets/afterglow/helpers';
 import {tables} from '../../src/sets/afterglow/tables';
 import {sea} from '../../src/sets/afterglow/sea';
@@ -13,23 +13,24 @@ import {grade} from '../../src/sets/afterglow/grade';
 import {passengers} from '../../src/sets/afterglow/riders';
 import {planes} from '../../src/sets/afterglow/planes';
 import {frameState} from '../../src/time';
-import {title} from './title';
+import {title,imprint} from './title';
+import {gate,enamel} from './light';
+import {trails,escorts} from './trails';
 declare const FONT:string;
 declare global {interface Window {poster:(w:number)=>Promise<string>}}
 
 window.poster=async function(w){
  const h=w*9/16;
- const font=new FontFace('Page','url(data:font/woff2;base64,'+FONT+')',{weight:'600'});
+ const font=new FontFace('Block','url(data:font/woff2;base64,'+FONT+')',{weight:'900'});
  document.fonts.add(await font.load());
  const t=244.4;
  const f=frameState(t,w,h), u=makeUniforms();
  const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
  renderer.setSize(w,h,false);
- const cam=new T.PerspectiveCamera(46,16/9,.04,1250);
- cam.position.set(-3.1,-1.2,12.4);
+ const cam=new T.PerspectiveCamera(40,16/9,.04,1250);
+ cam.position.set(0,0,8);
  cam.lookAt(0,0,0);
- cam.rotateZ(-.18);
- cam.setViewOffset(w,h,(.5-.742)*w,(.50-.445)*h,w,h);
+ cam.setViewOffset(w,h,(.5-.74)*w,(.50-.355)*h,w,h);
  cam.updateMatrixWorld(true);
  u.epoch.value=t-203.0765;
  u.tempo.value=f.beat;
@@ -41,14 +42,14 @@ window.poster=async function(w){
  u.sunSize.value=.079;
  u.viewSize.value.set(w,h);
  u.focus.value=cam.position.length();
- u.aperture.value=.004;
+ u.aperture.value=.0038;
  u.exposure.value=1;
  u.invProj.value.copy(cam.projectionMatrixInverse);
  u.invView.value.copy(cam.matrixWorld);
  const world=new T.Scene(),release=tables(renderer,u);
  const {dome,water}=sea(u);free(water);
  const {boat,ruby}=vessel(u);free(boat);
- ruby.scale.setScalar(1.26);u.heart.value=ruby.scale.x;
+ ruby.scale.setScalar(1.28);u.heart.value=ruby.scale.x;
  const flight=migration(u),field=galaxy(u);
  flight.draw(t);field.draw(t);
  const flock=flight.cluster.children[0] as T.InstancedMesh;
@@ -59,24 +60,46 @@ window.poster=async function(w){
   m.scale(V(1.25,1.25,1.25));
   flock.setMatrixAt(i,m);
  }
- const lead=planes({...u,flight:{value:0},heart:{value:1.26}},1,[.37]);
- const plane=new T.Matrix4().makeRotationFromEuler(new T.Euler(.44,-1.35,-.265,'YXZ'));
- plane.scale(V(2.62,2.62,2.62));plane.setPosition(V(.05,-1.64,.24));
+ const lead=planes({...u,flight:{value:0}},1,[.37]);
+ const plane=new T.Matrix4().makeRotationFromEuler(new T.Euler(-.41,2.57,.57,'YXZ'));
+ plane.scale(V(1.78,1.78,1.78));plane.setPosition(V(-.77,-1.53,-.91));
  lead.setMatrixAt(0,plane);
- world.add(dome,ruby,lights(u),flight.cluster,field.group,lead,passengers(u,lead));
- cast(ruby.material).apply(world,cam,f,{x:-.38,y:.12,open:1.06,tilt:-.1,smile:0,squeeze:0,glint:1.19,stretch:1});
+
+ // Expose only the far formation through the radial shutter.
+ const sky=new T.Scene(),bg=target(w,h,true,2);
+ sky.add(dome,lights(u),flight.cluster,field.group);
+ renderer.setRenderTarget(bg);renderer.render(sky,cam);
+ const horizon=gate(u,bg.texture);horizon.renderOrder=-999;
+ ruby.material.fragmentShader=enamel;
+ const crew=passengers(u,lead);
+ // Reserve a distinct silhouette for each face in the steeply banked view.
+ // Each passenger is an analytic sphere bounded by a four-vertex billboard.
+ const seats=crew.geometry.getAttribute('seat');
+ const move=(index:number,x:number,z:number,r:number)=>{
+   for(let corner=0;corner<4;corner++)seats.setXYZ(4*index+corner,x,z,r);
+ };
+ move(1,-.589,-.303,.166);
+ move(2,-.81,.089,.155);
+ move(5,.681,-.296,.138);
+ move(6,.8,.605,.169);
+ move(7,1.203,.545,.145);
+ escorts(u,cam,world);
+ world.add(horizon,ruby,lead,crew,trails());
+ cast(ruby.material).apply(world,cam,f,{x:-.53,y:-.245,open:1.044,tilt:-.084,smile:0,squeeze:0,glint:1.06,stretch:1});
+
  const buffer=target(w,h,true,4);
  buffer.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
  const film=grade(renderer,u);
  for(let j=0;j<2;j++){
    renderer.setRenderTarget(buffer);renderer.render(world,cam);film.draw(buffer,null);
  }
+ title(renderer,w,h);
  const poster=document.createElement('canvas');poster.width=w;poster.height=h;
  const c=poster.getContext('2d',{alpha:false})!;
  c.drawImage(renderer.domElement,0,0);
- c.scale(w/1920,h/1080);
- title(c);
+ c.scale(w/1920,h/1080);imprint(c);
+
  const url=poster.toDataURL('image/jpeg',.987);
- buffer.dispose();film.dispose();free(world);release();renderer.dispose();
+ buffer.dispose();bg.dispose();film.dispose();free(sky);free(world);release();renderer.dispose();
  return url;
 };

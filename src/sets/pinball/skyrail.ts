@@ -145,12 +145,13 @@ export function makeSkyRail(s:Studio,m:Finishes,glow:T.Texture){
    for(const flare of haloFlare)flare.material.opacity=.04+.14*armed+.58*v;
   }
  });
- const lane=group(lay);
+ const lane=group(base),exit=new T.Group();
  const arch=Array.from({length:15},(_,j)=>{
    const b=310.98+j*.129;
    const [x,y,z]=profile(b);
    const light=flat(cyan);
    const radius=1.34+.52*step(b,310.98,312);
+   exit.position.set(x,y+.38,z);
    ring(lane,j%3?navy:s.brass,[x,y+.38,z],radius,.079,60,10).rotation.x=PI/2;
    ring(lane,light,[x,y+.38,z+.067],radius-.026,.024,60,8).rotation.x=PI/2;
    for(let k=0;k<8;k++){
@@ -160,9 +161,10 @@ export function makeSkyRail(s:Studio,m:Finishes,glow:T.Texture){
    }
    return (t:number)=>light.color.set(j%2?cyan:yellow).multiplyScalar(.28+1.44*step(t,b-1.24,b-.24));
  });
- weld(lay);
+ weld(lay);weld(lane);lane.add(exit);
  function draw(f:FrameState,pos:XYZ){
   const b=f.beat;
+  lane.position.set(0,0,0);
   spotlight(s,pos[0],pos[1],pos[2],8.7);
   sun(b);
   slots.forEach(fun=>fun(b));
@@ -183,5 +185,5 @@ export function makeSkyRail(s:Studio,m:Finishes,glow:T.Texture){
   const aim:XYZ=[pos[0],pos[1]+mix(.174,.082,u),pos[2]];
   s.aim(eye,aim,66,0,1,.125,pos);
  }
- return {base,draw}
+ return {base,draw,exit}
 }

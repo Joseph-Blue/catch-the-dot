@@ -169,19 +169,19 @@ export function makeStamp(s:Studio){
    const end=i===4;
    const x=xAt(i)+(end?-feed*4.25:jump*pitch),lift=4*jump*(1-jump);
    const z=1.652+(end?feed*(repeat?4.15:2.95):.196*lift);
-   const squash=.256*Math.exp(-48*dt);
+   const squash=.256*(dt<0?smooth(-.058,0,dt):Math.exp(-48*dt));
    const y=.436*(1-squash)+(end?1.64:repeat?1.58:1.19)*lift;
    ball.position.set(x,y,z);ball.scale.set(1+squash*.55,1-squash,1+squash*.55);
    flares.forEach((spark,j)=>{
      const a=(j+.22)*TAU/flares.length;
      const phase=clamp(dt/(.125+seed(j+7)*.107));
      const r=.366+phase*(.55+.48*seed(j+2));
-     spark.visible=phase<1;
+     spark.visible=dt>=0&&phase<1;
      spark.position.set(xAt(i)+r*Math.cos(a),.06+phase*(.38+.54*seed(j+1)),1.66+.57*r*Math.sin(a));
      spark.rotation.set(.68*Math.sin(a),0,-1.16*Math.cos(a));
      spark.scale.setScalar((1-phase*phase)*1.1);
    });
-   const thump=Math.exp(-dt*29),close=smooth(.195,.488,last);
+   const thump=dt<0?smooth(-.082,0,dt):Math.exp(-dt*29),close=smooth(.195,.488,last);
    if(!repeat){
      const slide=smooth(0,.8,u),reveal=smooth(.36,.875,u);
      // Keep the landing at the same screen position as the last reel.

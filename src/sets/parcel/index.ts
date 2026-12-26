@@ -121,8 +121,12 @@ function pack(s:Studio){
   const hit=arc(ramp(2.16,2.36,b));
   ball.scale.set(1+.13*hit,1+.13*hit,1-.17*hit);
   const lift=smooth(3.62,6.23,b);
-  root.position.z=.68*lift+.05*arc(ramp(4.93,5.55,b));
-  root.rotation.set(-.14*lift,-.18*lift,.083*lift)
+  // The heavy seal seats first. The whole parcel yields, rebounds once,
+  // then settles before the camera moves into the star.
+  const release=smooth(7.49,7.94,b);
+  const press=smooth(7.22,7.49,b)-release-.18*(release-smooth(7.94,8.48,b));
+  root.position.z=.68*lift+.05*arc(ramp(4.93,5.55,b))-.16*press;
+  root.rotation.set(-.14*lift,-.18*lift,.083*lift-.02*press)
  }};
 }
 // A continuous woven strip, with the selvages following the loop under torsion.

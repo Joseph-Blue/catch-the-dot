@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {arc,frac,lerp,lyrics,ramp,smooth} from '../../time';
+import {arc,frac,lerp,lyrics,smooth} from '../../time';
 import type {FrameState,SetInstance} from '../../types';
 import {Studio,group,mesh,ring,turn,cylinder,box,dome,paint,flat,texture,weld,seed,TAU,PI,lerp3,V,type XYZ} from '../vinyl/studio';
-import {makeDeck} from '../vinyl/deck';
+import {grooveEntry,makeDeck} from '../vinyl/deck';
 import {glints} from '../vinyl/accents';
 
 const {sin,cos,abs,exp,pow}=Math;
@@ -91,7 +91,7 @@ function makeNeedle(s:Studio,root:T.Group){
   }
   ring(drum,s.chrome,[0,1.356,0],.57,.039);
   ring(drum,s.chrome,[0,1.592,0],.53,.034);
-  ring(drum,s.gold,[0,1.08,0],.426,.054);
+  ring(mount,s.gold,[0,1.08,0],.426,.054);
   ring(drum,s.ebony,[0,2.98,0],.83,.051);
   weld(drum);
   // Alternating rows of triangular crown and pavilion facets, with an angled
@@ -128,6 +128,9 @@ function makeNeedle(s:Studio,root:T.Group){
   const stone=mesh(mount,geo,gem);
   const bright=glints(mount,4);
   return (b:number,hit:number)=>{
+    // Above the bezel the full-size cartridge is the housing. Its inner
+    // mechanism is only exposed once the camera enters the groove.
+    drum.visible=b>=grooveEntry.beat;
     mount.rotation.set(.149+.06*cos(b*1.78),0,-.129+.09*sin(b*2.5));
     mount.position.set(.1*sin(b*3.43),.007+.024*frac(b)+.033*(1-hit),0);
     stone.rotation.y=.8*b+.09*hit;
@@ -199,13 +202,14 @@ function swarf(root:T.Group){
   root.add(flare);
   return (b:number,hit:number)=>{
     flare.position.set(.1*sin(b*3.43),.11,0);
-    flare.scale.setScalar(.91+hit*.76);
+    const glow=smooth(176.05,176.46,b);
+    flare.scale.setScalar((.91+hit*.76)*glow);
     for(let i=0;i<bits.count;i++){
       const u=frac(seed(i*51)+b*(.79+seed(i*76)));
       const d=seed(i+13)*2-1,p=seed(i+677);
       const x=d*1.62,y=.81+1.51*seed(i*14),z=3.19*(p-.91);
       obj.position.set(.08*sin(b*3.43)+x*u,.071+u*(y*(1+hit*.19)-1.14*u),z*u);
-      const w=(.009+.011*p)*(1-u);
+      const w=(.009+.011*p)*(1-u)*glow;
       obj.scale.set(w,w,w*(4+hit*2));obj.lookAt(x,y-z*u,z);obj.updateMatrix();
       bits.setMatrixAt(i,obj.matrix);
     }
@@ -236,9 +240,10 @@ function tail(root:T.Group){
 
 export function createGroove(renderer:T.WebGLRenderer):SetInstance{
   const s=new Studio(renderer);
-  const deck=makeDeck(s);
+  const crystal=group(s.world);
+  const deck=makeDeck(s,crystal);
   const root=group(s.world);
-  const base=lacquer(root),needle=makeNeedle(s,root),bars=soundBars(s,root),chips=swarf(root);
+  const base=lacquer(root),needle=makeNeedle(s,crystal),bars=soundBars(s,root),chips=swarf(crystal);
   const dot=dome(root,s.dotPaint,[0,0,0],.448,56);
   const streak=tail(root);
   const sky=new T.Color('#273bff'),day=new T.Color('#fff4d6');
@@ -248,27 +253,11 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
 
   function draw(f:FrameState){
     const b=f.beat;
-    const micro=b>=177.56&&b<186.32;
+    const micro=b>=grooveEntry.beat&&b<186.32;
     deck.base.visible=!micro;root.visible=micro;
     s.world.background=micro?sky:day;
-    if(!micro){
-      // Same moving cartridge and platter as the neighbouring shots.
-      const opening=b<180;
-      deck.draw(f,opening?'scratch':'deck',opening?1:0);
-      if(opening){
-        const u=ramp(176,177.56,b);
-        const focus:XYZ=[2.062+.294*sin(.76*b),.011,1.075+.169*sin(.76*b)];
-        const p=pow(1-u,1.4);
-        const cam=V(...focus).add(V(-.072-p*1.69,.041+p*.71,.129+p*2.017)).toArray();
-        s.aim(cam,lerp3([1.704,.262,.937],focus,1-p),42-5*u,.21-.49*u,1.85,.17+u*u*.5);
-      }else{
-        const u=smooth(186.32,188,b);
-        const red:XYZ=[-1.94+.57*sin(b*2.1),.374+4*frac(b)*(1-frac(b))*.63,1.25*cos(.75*b)+.63];
-        const eye=V(...red).add(V(.026,.523,.301)).toArray();
-        s.aim(lerp3(eye,[-4.17,9.366,4.751],u),lerp3(red,[0,0,0],u),49,.22-.495*u,1.05,.42*(1-u));
-      }
-      s.draw(renderer,f);return;
-    }
+    crystal.visible=b<186.32;
+    crystal.position.set(0,0,0);crystal.scale.setScalar(1);
     let hit=.34*exp(-5*frac(b)),scratch=0;
     for(const t of cues){
       const delta=f.t-t;
@@ -276,8 +265,30 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
       hit=Math.max(hit,exp(-9*delta));
       scratch+=sin(delta*26)*exp(-6*delta);
     }
+    if(crystal.visible){needle(b,hit);chips(b,hit)}
+    const entry=smooth(177.12,grooveEntry.beat,b);
+    if(!micro){
+      // Same moving cartridge and platter as the neighbouring shots.
+      const opening=b<180;
+      deck.draw(f,opening?'scratch':'deck',opening?1:0);
+      if(!opening){
+        const u=smooth(186.32,188,b);
+        const red:XYZ=[-1.94+.57*sin(b*2.1),.374+4*frac(b)*(1-frac(b))*.63,1.25*cos(.75*b)+.63];
+        const eye=V(...red).add(V(.026,.523,.301)).toArray();
+        s.aim(lerp3(eye,[-4.17,9.366,4.751],u),lerp3(red,[0,0,0],u),49,.22-.495*u,1.05,.42*(1-u));
+      }
+      s.draw(renderer,f);
+      if(!entry||!opening)return;
+      // The cartridge and the enlarged groove share the same facets. Rebase
+      // the taking camera on the tip before exposing the rising groove walls.
+      s.camera.position.sub(crystal.position).divideScalar(crystal.scale.x);
+      s.uniforms.focal.value/=crystal.scale.x;
+      crystal.position.set(0,0,0);crystal.scale.setScalar(1);
+      s.world.background=sky;deck.base.visible=false;root.visible=true;
+    }
     const motion=(b-178)*4.18+1.41*scratch;
     const pos=dotAt(b);dot.position.set(...pos);
+    dot.visible=micro;
     const contact=dotAt(Math.floor(b));
     base.bounce.value.set(contact[0],contact[2],b<178.8||contact[1]>.7?1:frac(b));
     const squash=exp(-10*frac(b))*.14;
@@ -285,10 +296,22 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
     base.ball.value.copy(dot.position);
     base.strike.value=hit;base.motion.value=motion;
     groundGlow.intensity=.24+1.18*hit;
-    needle(b,hit);bars(motion,b,hit);chips(b,hit);streak(b);
+    bars(motion,b,hit);streak(b);
+    if(!micro){
+      // The opaque sky clears the 3D target. Only the final lens pass mixes
+      // with the still aligned cartridge view in the output framebuffer.
+      const mat=s.screen.material,clear=renderer.autoClear;
+      mat.blendSrc=T.ConstantAlphaFactor;mat.blendDst=T.OneMinusConstantAlphaFactor;
+      mat.blending=T.CustomBlending;mat.blendAlpha=entry;
+      renderer.autoClear=false;
+      try{s.draw(renderer,f)}finally{
+        renderer.autoClear=clear;mat.blending=T.NormalBlending;
+      }
+      return;
+    }
     // One chase from the stylus to the match cut. The dolly travels on the
     // groove's tangent, independent of the ball's rapid lateral oscillations.
-    const reveal=smooth(177.56,179.5,b),rise=smooth(179.14,180.98,b);
+    const reveal=smooth(grooveEntry.beat,179.5,b),rise=smooth(179.14,180.98,b);
     const follow=smooth(180.76,182.34,b),drift=smooth(182.04,184.75,b);
     const close=smooth(185.19,186.32,b), lock=smooth(183.91,185.79,b);
     const d=1.16+smooth(181.49,184,b)*(b-181.49)*3.03;
@@ -297,9 +320,9 @@ export function createGroove(renderer:T.WebGLRenderer):SetInstance{
     center[1]=lerp(y,pos[1],lock);
     const offset=(x:number,y:number,z:number):XYZ=>V(...center)
       .add(V(x,y,z).applyAxisAngle(V(0,1,0),d/R)).toArray();
-    const eye=lerp3(lerp3([-.49,.527,1.41],[.8,1.19,4.41],reveal),
+    const eye=lerp3(lerp3(grooveEntry.eye,[.8,1.19,4.41],reveal),
       lerp3([1.08,3.81,4.21],offset(.54-.37*drift,3.38-.93*drift,3.51),follow),rise);
-    const at=lerp3([.78*reveal,.451+.36*reveal,.271*reveal],
+    const at=lerp3(lerp3(grooveEntry.at,[.78,.811,.271],reveal),
       lerp3([1.35,.73,.61],offset(1.71-1.48*smooth(182.05,183.51,b),-.86*smooth(181.37,182.68,b)*(1-smooth(183.43,184.62,b)),-.04),follow),rise);
     const roll=-.28+.415*reveal-.204*smooth(180.08,183.76,b)+.289*smooth(184.27,186.32,b);
     s.aim(lerp3(eye,V(...pos).add(V(.04,.663,.39)).toArray(),close),lerp3(at,pos,lock),

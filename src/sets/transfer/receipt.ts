@@ -3,10 +3,12 @@ import {arc,lerp,smooth} from '../../time';
 import type {FrameState} from '../../types';
 import {box,flat,group,mesh,Studio,weld} from '../vinyl/studio';
 
-// The check-in room is a live window on the CRT. Minimize it back into
-// the paper in transit, letting Dot jump out of the window on the way.
+// The flight is a live window on the CRT. Unfold it from the outgoing
+// paper, then minimize it back onto the desk after both checks.
 export function receipt(s:Studio,renderer:T.WebGLRenderer){
- const start=104.64,end=105.02;
+ // Keep the lower rim above the CRT lyric through beat 243.97. At that
+ // point the sung line moves into the foreground and the window can fill.
+ const openBeat=243.49,fullBeat=244.47,start=104.64,end=105.02;
  const target=new T.WebGLRenderTarget(1,1,{samples:4,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
  const frame=group(s.world),rim=group(frame);
  const nickel=flat('#ccd3d6'),blue=flat('#123999'),light=flat('#f8fcff'),ink=flat('#121333');
@@ -31,18 +33,19 @@ export function receipt(s:Studio,renderer:T.WebGLRenderer){
   const d=-pos.z;
   pos.applyMatrix4(cam.projectionMatrix);
   const r=(ball.geometry as T.SphereGeometry).parameters.radius*ball.getWorldScale(new T.Vector3()).x;
-  return {x:960*pos.x,y:540*pos.y,r:r*focal()/d,d};
+  return {x:960*pos.x,y:540*pos.y,r:r*focal()/d,d,rush:s.uniforms.rush.value};
  }
- let from:ReturnType<typeof project>;
+ let flight:ReturnType<typeof project>;
  return {
   begin(f:FrameState){
    frame.visible=false;
    s.key.position.copy(originalKey);s.rim.position.copy(originalRim);
    s.world.environmentRotation.set(0,0,0);
-   return f.t>start&&f.t<end;
+   if(f.beat>openBeat&&f.beat<fullBeat)return {opening:true,v:1-smooth(openBeat,fullBeat,f.beat)};
+   if(f.t>start&&f.t<end)return {opening:false,v:smooth(start,end,f.t)};
   },
   capture(f:FrameState,ball:T.Mesh){
-   from=project(ball);
+   flight=project(ball);
    flightView.copy(cam.quaternion).invert();
    target.setSize(f.width,f.height);
    const prior=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
@@ -57,26 +60,29 @@ export function receipt(s:Studio,renderer:T.WebGLRenderer){
     ball.visible=true;
    }
   },
-  arrive(f:FrameState,ball:T.Mesh){
-   const to=project(ball),v=smooth(start,end,f.t),turn=arc(v),k=(1-v)**1.4;
+  compose(ball:T.Mesh,{opening,v}:{opening:boolean,v:number}){
+   const desk=project(ball);
+   const turn=arc(v),k=(1-v)**1.4;
    const unproject=(x:number,y:number,d:number)=>cam.localToWorld(new T.Vector3(x*d/focal(),y*d/focal(),-d));
    frame.visible=true;
-   frame.position.copy(unproject(v*to.x,v*(to.y-60),6.2));
+   frame.position.copy(unproject(v*desk.x,v*(desk.y-60),6.2));
    frame.scale.setScalar(120*k*6.2/focal());
    frame.quaternion.copy(cam.quaternion);
    frame.rotateZ(-.105*turn);frame.rotateY(.17*turn);frame.rotateX(.11*turn);
    // Project both live paths to the same screen plane before blending. This
    // keeps the landing in register even as the sheet oscillates at 99%.
-   const d=lerp(5,to.d,smooth(.8,1,v));
-   const pos=unproject(lerp(from.x,to.x,v),lerp(from.y,to.y,v)-26*turn,d);
+   // On entry, pull Dot in front before the growing title bar reaches it.
+   const d=lerp(5,desk.d,smooth(opening?.86:.8,1,v));
+   const pos=unproject(lerp(flight.x,desk.x,v),lerp(flight.y,desk.y,v)-26*turn,d);
    ball.position.copy(ball.parent!.worldToLocal(pos));
-   ball.scale.multiplyScalar(lerp(from.r,to.r,v)*d/(to.r*to.d));
+   ball.scale.multiplyScalar(lerp(flight.r,desk.r,v)*d/(desk.r*desk.d));
    // Keep the overhead highlights as Dot clears the rim, then let the
    // light rotate into the orientation of the desktop camera.
    const turnLight=cam.quaternion.clone().multiply(flightView).slerp(identity,smooth(0,.52,v));
    s.key.position.applyQuaternion(turnLight);s.rim.position.applyQuaternion(turnLight);
    s.world.environmentRotation.setFromQuaternion(turnLight);
-   s.uniforms.focal.value=lerp(6.2,s.uniforms.focal.value,smooth(.1,1,v));
+   if(opening)s.uniforms.rush.value=lerp(flight.rush,desk.rush,smooth(.02,.5,v));
+   s.uniforms.focal.value=lerp(6.2,s.uniforms.focal.value,smooth(opening?.8:.1,1,v));
   },
   dispose(){target.dispose()}
  };

@@ -94,6 +94,8 @@ for (const [name, parts] of Object.entries(vocab.candidates)) {
   }
 }
 assert.deepEqual(ids(vocab.candidates['也许']), [12513, 37225]);
+assert.deepEqual(ids(vocab.candidates['高兴']), [5319, 30853]);
+assert.deepEqual(ids(vocab.candidates['不用']), [162157]);
 assert.deepEqual(ids(vocab.candidates['躲']), [15859, 110]);
 assert.deepEqual(ids(vocab.candidates['没关系']), [14612, 51746]);
 assert.deepEqual(ids(vocab.candidates['下一步']), [60398, 24952]);
@@ -201,12 +203,50 @@ globalThis.Path2D = Path2D;
 const ctx = createCanvas(1, 1).getContext('2d');
 const ink = [], strokes = [], numbers = [], labels = [], candidates = [], lampNumbers = [];
 const seen = new Set(), shown = new Set();
+// A token owns one U-shaped underline. Ignore the unrelated paths for
+// candidate meters, forked threads and the traveling dot.
+const rails = [], path = [], glyphs = [], tags = [];
+for (const method of ['beginPath', 'moveTo', 'lineTo', 'stroke']) {
+  const original = ctx[method].bind(ctx);
+  ctx[method] = (...args) => {
+    if (method === 'beginPath') path.length = 0;
+    else if (method === 'moveTo' || method === 'lineTo') path.push(args);
+    else if (!args.length && path.length === 4) {
+      const [[x,y],[a,b],[c,d],[u,v]] = path;
+      if (a === x && c === u && y === v && b === d && b > y && u > x) {
+        const m = ctx.getTransform();
+        rails.push([m.a*x + m.e, m.a*u + m.e]);
+      }
+    }
+    return original(...args);
+  };
+}
+// These are literal canvas labels on the first frame of each commit.
+// A single ID can cover two characters. A byte prefix can commit silently.
+const note = (line, i) => lyrics[line].words[i][0];
+const examples = new Map([
+  [note(63,0), '也', ['[12513]']],
+  [note(63,1), '也许', ['[12513]', '[37225]']],
+  [note(66,0), '不用', ['[162157]']],
+  [note(66,6), '不用特意回复消息', ['[162157]', '[8176]', '[11987]', '[78272]', '[46477]']],
+  [note(68,4), '我也替你高', ['[7522]', '[12513]', '[97113]', '[12370]', '[5319]']],
+  [note(68,5), '我也替你高兴', ['[7522]', '[12513]', '[97113]', '[12370]', '[5319]', '[30853]']],
+  [(note(75,0) + note(75,1))/2, '不', ['[3428]', '[15859]']],
+  [note(75,1), '不躲', ['[3428]', '[15859]', '[110]']],
+].map(([t, text, ids]) => [Math.ceil(t*FPS), {text, ids}]));
 const size = () => Number(ctx.font.match(/([0-9.]+)px/)?.[1]);
-ctx.fillText = s => {
+ctx.fillText = (s, x, y, maxWidth) => {
   if (reasons.has(s) || s.endsWith('%')) labels.push(s);
-  else if (size() > 60) ink.push(s);
-  else if (size() <= 25) numbers.push(s);
-  else if (size() === 26 && /\d/.test(s)) lampNumbers.push(s);
+  else if (size() > 60) {
+    ink.push(s);
+    const m = ctx.getTransform();
+    glyphs.push(m.a*x + m.c*y + m.e);
+  } else if (size() <= 25) {
+    assert.equal(ctx.textAlign, 'center', 'Token label alignment for ' + s);
+    numbers.push(s);
+    const m = ctx.getTransform();
+    tags.push({mid: m.a*x + m.c*y + m.e, width: m.a*maxWidth});
+  } else if (size() === 26 && /\d/.test(s)) lampNumbers.push(s);
   else if (size() === 41 || size() === 32) candidates.push(s);
 };
 ctx.strokeText = s => {if (size() > 60) strokes.push(s)};
@@ -239,21 +279,44 @@ for (let frame = first; frame < end; frame++) {
   }
   if (t >= beaconCues[0].leave && t < beaconCues[0].sing)
     assert(ink.includes('没') && !ink.includes('没关系'), 'Uncommitted delivery at ' + t);
-  ink.length = strokes.length = numbers.length = candidates.length = 0;
+  ink.length = strokes.length = numbers.length = candidates.length = rails.length = 0;
+  glyphs.length = tags.length = 0;
   seaLyrics(ctx, {t});
   const line = lines.findLast(i => lyrics[i].s <= t);
   const current = spoken[line] ?? [];
-  const committed = current.map(g => g.steps.filter(s => s.at <= t)).filter(g => g.length);
-  const text = letters(committed.flat());
+  const committed = current.flatMap(g => g.steps.filter(s => s.at <= t));
+  const text = letters(committed);
   const onset = stream.find(x => x.frame === frame);
   if (onset || ink.length || strokes.length) {
     assert.equal(ink.join(''), text, 'Early or missing lyric at ' + t);
     assert.equal(strokes.join(''), text, 'Early or missing outline at ' + t);
   }
   if (line === 78) assert.equal(numbers.length, 0, 'Late ID at ' + t);
-  else if (onset || numbers.length)
-    assert.equal(numbers.join(''), committed.map(g => '[' + ids(g).join(', ') + ']').join(''),
-      'Incomplete sequence or future ID at ' + t);
+  else if (onset || numbers.length || (ink.length && t <= current.at(-1).steps.at(-1).at))
+    assert.deepEqual(numbers, committed.map(s => '[' + s.id + ']'),
+      'Merged, missing or future token ID at ' + t);
+  assert.equal(rails.length, numbers.length, 'Expected one underline per token at ' + t);
+  for (const [j, [left, right]] of rails.entries()) {
+    const {mid, width} = tags[j], prev = tags[j - 1], step = committed[j];
+    assert(Math.abs(mid - (left + right)/2) < .01, 'Off-centre token ID at ' + t);
+    assert(width >= 8*numbers[j].length, 'Cramped token ID at ' + t);
+    if (prev) {
+      assert(rails[j - 1][1] < left, 'Overlapping token underlines at ' + t);
+      assert(prev.mid + prev.width/2 < mid - width/2, 'Overlapping token IDs at ' + t);
+    }
+    // Only a committed UTF-8 suffix can place the shared glyph. It falls
+    // between its two slots. An ordinary rail spans all its own glyphs.
+    if (!step.text) continue;
+    const x = glyphs[step.first];
+    if (j && !committed[j - 1].text)
+      assert(Math.abs(x - (prev.mid + mid)/2) < .01, 'Misaligned byte pair at ' + t);
+    else
+      assert(left < x && right > glyphs[step.first + step.text.length - 1], 'Short underline at ' + t);
+  }
+  if (examples.has(frame)) {
+    assert.deepEqual({text: ink.join(''), ids: numbers}, examples.get(frame), 'Token drawing at ' + t);
+    examples.delete(frame);
+  }
   ink.length = 0;
   const next = stream.find(x => x.step.at > t);
   const handoff = next && beaconCues.find(c => c.sing === next.step.at);
@@ -285,6 +348,7 @@ for (let frame = first; frame < end; frame++) {
   else tables++;
 }
 assert.deepEqual(seen, reasons, 'Missing filter on screen');
+assert.equal(examples.size, 0, 'Unvisited token examples');
 assert.equal(shown.size, 78);
 console.log(`Verified ${lines.length} lines, ${chars} syllables, ${words} groups (${multi} multi-character), ${stream.length} next-ID decisions.`);
 console.log(`At lock, 1/2/3 candidates on ${sizes.join('/')} steps. Winning ranks 1/2/3 on ${ranks.join('/')} steps.`);

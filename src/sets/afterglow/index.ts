@@ -3,7 +3,8 @@ import * as T from 'three';
 import type {FrameState,SetInstance} from '../../types';
 import {V,free,ease,makeUniforms,progress as r,target,lerp} from './helpers';
 import {tables} from './tables';
-import {shore} from './shore';
+import {shore,travel} from './shore';
+import {formation} from './escort';
 import {sea} from './sea';
 import {vessel} from './vessel';
 import {galaxy} from './galaxy';
@@ -117,25 +118,21 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         ruby.scale.setScalar(.367);
         const follow=V(0,.407,.038).applyMatrix4(flight.leadMatrix).multiplyScalar(.79);
         follow.y-=.19;
-        if(t<232.3122){
-          const p=r(229.013,232.3122,t);
-          shot(follow,-.57+.78*p,.51-.27*p,6.63-2.17*p,48,.488,.43,-.21+.34*p);
-          light(.193,.127,.11);
-          u.white.value=.386*(1-ease(0,.169,p));
-        }else if(t<235.5656){
-          const p=r(232.3122,235.5656,t);
-          shot(follow,1.51-.51*p,.59-.38*p,3.88+1.46*p,43,.49,.451-.069*Math.sin(Math.PI*p)**2,.082-.29*p);
-          light(-1.091,.066,.088);
-          u.aperture.value=.0075;
-        }else if(t<237.1916){
-          const p=r(235.5656,237.1916,t);
-          shot(follow,.32-.43*p,1.29-.36*p,6.21+.83*p,51,.5,.45,.10-.25*p);
-          light(-.68,.17,.073);
-        }else{
-          const p=r(237.1916,238.818,t);
-          shot(follow,.19-.5*p,.27-.118*p,7.33+2.27*p,48,.5,.44,-.15+.38*p);
-          light(.08,.1,.098);
-        }
+        const {p:[a,b,c,d],mix}=formation(t);
+        // Climb over the green passenger as the starboard wing banks up.
+        const bank=ease(231.53,232.40,t)*(1-ease(232.55,233.21,t));
+        // Leave the wingtip above the lyric and its token branches.
+        const clear=ease(231.97,232.78,t)*(1-ease(235.32,236.24,t));
+        shot(follow,
+          mix(-.57+.78*a,1.51-.51*b,.32-.43*c,.19-.5*d),
+          mix(.51-.27*a,.59-.38*b,1.29-.36*c,.27-.118*d)+.59*bank,
+          mix(6.63-2.17*a,3.88+1.46*b,6.21+.83*c,7.33+2.27*d)+.83*bank+.94*clear,
+          mix(48,43,51,48),mix(.488,.49,.5,.5),
+          mix(.43,.451-.069*Math.sin(Math.PI*b)**2,.45,.44)-.038*clear,
+          mix(-.21+.34*a,.082-.29*b,.10-.25*c,-.15+.38*d));
+        light(mix(.193,-1.091,-.68,.08),mix(.127,.066,.17,.1),mix(.11,.088,.073,.098));
+        u.aperture.value=mix(.001,.0075,.001,.001);
+        u.white.value=.386*(1-ease(0,.169,a));
       }else if(t<241.6673){
         const p=r(238.818,241.6673,t);
         // Start over the centre fold. Clear the passengers on the high
@@ -164,24 +161,29 @@ export function createAfterglow(renderer:T.WebGLRenderer):SetInstance {
         u.aperture.value=.001+.005*rail;
         u.white.value=.877*(1-ease(0,.077,p));
       }
-    }else if(t<253.26){
+    }else{
       const p=r(247.89,253.26,t);
       ruby.position.y+=2.88*(1-ease(0,.33,p));
       // Carry some descent velocity into the catch, then a very low hop.
       const close=r(249.3,249.66,t),hop=r(249.76,250,t);
       ruby.position.y+=1.55*Math.max(249.66-t,0)*close*close
         +.397*deckLoad(t)+.066*4*hop*(1-hop);
-      u.ring.value.set(-.64,.1,(t-249.66)*2.18,t<249.66?0:Math.exp(-(t-249.66)*1.31)*4.22);
-      shot(V(0,.54,0),-.3+.21*p,.14-.088*p,11.5-2.4*p,39,.69,.65,-.006);
-      light(.243,.132,.056+.015*ease(.03,.51,p));
-    }else{
-      const p=r(253.26,255.086,t);
-      const rush=ease(.831,1,p);
-      ruby.position.y+=.73*ease(.094,.93,p);
-      shot(ruby.position,-.22+.43*p,.047,lerp(3.42-.71*p,.46,rush),43,.631+.120*ease(0,.77,p)-.251*rush,.601+.013*ease(0,.77,p)-.104*rush,.051-.09*p);
-      light(.234,.136,.057);
-      u.aperture.value=.012;
-      u.edge.value=ease(.962,1,p)*.75;
+      if(t<253.26)u.ring.value.set(-.64,.1,(t-249.66)*2.18,t<249.66?0:Math.exp(-(t-249.66)*1.31)*4.22);
+      // Hold the moon and the beacon in place until 我 lands, then bring
+      // the focus onto the passenger before the final rush to the lens.
+      const exit=r(253.26,255.086,t),rush=ease(.831,1,exit);
+      ruby.position.y+=.73*ease(.094,.93,exit);
+      const turn=lerp(.3,exit,ease(.20,.50,exit));
+      const wide={aim:V(0,.54,0),yaw:-.3+.21*p,tilt:.14-.088*p,range:11.5-2.4*p,
+        fov:39,x:.69,y:.65,roll:-.006,sun:.243,height:.132,radius:.056+.015*ease(.03,.51,p),aperture:.001,lift:0};
+      const portrait={aim:ruby.position,yaw:-.22+.43*turn,tilt:.047,range:lerp(3.42-.71*exit,.46,rush),
+        fov:43,x:.631+.120*ease(0,.77,turn)-.251*rush,y:.601+.013*ease(0,.77,turn)-.104*rush,
+        roll:.051-.09*turn,sun:.234,height:.136,radius:.057,aperture:.012,lift:0};
+      const lens=travel(wide,portrait,ease(253.20,254.18,t));
+      shot(lens.aim,lens.yaw,lens.tilt,lens.range,lens.fov,lens.x,lens.y,lens.roll);
+      light(lens.sun,lens.height,lens.radius);
+      u.aperture.value=lens.aperture;
+      u.edge.value=ease(.962,1,exit)*.75;
     }
     flight.renderEscort(cam,t);
     u.heart.value=ruby.scale.x;

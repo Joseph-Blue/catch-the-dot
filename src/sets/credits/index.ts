@@ -2,16 +2,17 @@ import * as T from 'three';
 import credits from '../../data/credits.json';
 import {arc,pop,ramp,smooth} from '../../time';
 import type {FrameState} from '../../types';
+import {keysUp,keysDown} from '../vinyl/change';
 import {finish,lettering} from './letters';
 import {overprint} from './composite';
 
-// Coordinates refer to a 1920 x 1080 gate. The four credits stay clear of
-// the brass bell, the last high piano bounce and the cymbal respectively.
+// Keep the names with their instruments. Clear the previous credit before
+// the piano moves and the final one before the curtain closes.
 const cues=[
- {start:36.095,end:41,x:393,y:233,roll:.060,turn:-.12,name:132,role:62,gap:113,curve:-9,wing:148,colour:'#aa2411'},
- {start:41,end:46,x:1450,y:222,roll:.100,turn:.075,name:96,role:46,gap:91,curve:0,wing:39,colour:'#2b3cce'},
- {start:46,end:51,x:441,y:225,roll:.05,turn:-.073,name:117,role:41,gap:99,curve:0,wing:0,colour:'#075979'},
- {start:51,end:55.78,x:960,y:868,roll:0,turn:0,name:94,role:62,gap:108,curve:15,wing:185,colour:'#982422'}
+ {start:36.25,end:39.5,x:393,y:233,roll:.060,turn:-.12,name:132,role:62,gap:113,curve:-9,wing:148,colour:'#aa2411'},
+ {start:39.5,end:keysUp,x:1450,y:222,roll:.100,turn:.075,name:96,role:46,gap:91,curve:0,wing:39,colour:'#2b3cce'},
+ {start:44.25,end:keysDown,x:441,y:225,roll:.05,turn:-.073,name:117,role:41,gap:99,curve:0,wing:0,colour:'#075979'},
+ {start:50.25,end:54.75,x:960,y:868,roll:0,turn:0,name:94,role:62,gap:108,curve:15,wing:185,colour:'#982422'}
 ];
 
 function wings(parent:T.Group,half:number,length:number,gilt:T.Material){
@@ -66,7 +67,7 @@ export function openingCredits(){
     letter.position.set(x,y-34*(1-v),-66*(1-v));
     letter.rotation.x=-1.27*(1-v);
    }
-   const sweep=ramp(1.51,3.63,age);
+   const sweep=ramp(1.51,Math.min(3.63,cue.end-cue.start-.39),age);
    flash.value=(cue.x-960)/960-.21*(540-cue.y)/540+1.48*(sweep-.5);
    return smooth(.0,.21,age)*smooth(.03,.32,left);
   }

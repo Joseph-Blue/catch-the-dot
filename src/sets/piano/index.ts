@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {carryDot,keysUp,keysDown,drumsIn} from '../vinyl/change';
 import {mechanism,liveStrings} from './mechanism';
 import {Studio, PI, TAU, group, box, cylinder, ring, dome, paint, flat, weld, type XYZ} from '../vinyl/studio';
-import type {FrameState, SetInstance} from '../../types';
+import type {FrameState, SetInstance, Orchestra} from '../../types';
 import {clamp, lerp, smooth, mod, frac} from '../../time';
 
 // Upright with the front board removed. Key, hammer and camera are all
@@ -31,7 +32,8 @@ export function createPiano(renderer:T.WebGLRenderer):SetInstance {
   box(fixed,felt,[0,.14,-1.24],[span,.18,.14]);
   box(fixed,s.brass,[0,2.9,-2.32],[span,.25,.15]);
   box(fixed,s.lacquer,[0,3.41,-2.31],[span,.4,.32],.08);
-  box(fixed,s.ebony,[0,4.7,-2.4],[span,2.2,.5]);
+  box(fixed,s.ebony,[0,3.77,-2.4],[span,.34,.5]);
+  box(fixed,s.gold,[0,3.96,-2.36],[span,.08,.61],.035);
   const keys:T.Group[]=[], hammers:T.Group[]=[], strings:ReturnType<typeof liveStrings>[]=[];
   for(let i=low;i<=high;i++){
     const x=i*width;
@@ -83,8 +85,17 @@ export function createPiano(renderer:T.WebGLRenderer):SetInstance {
   }
   weld(impact);
   impact.children.forEach(child=>{ child.castShadow=false; });
+  // Move the complete upright, including the working action, under the
+  // falling soloist. Its lens and key light stay with the player.
+  const sky=s.world.background;
+  const parts=s.world.children.filter(o=>o!==ball&&o!==s.key&&o!==s.rim&&o!==s.key.target);
+  const rig=group(s.world);
+  rig.add(...parts);
   return {
-    draw(f:FrameState){
+    draw(f:FrameState,rear?:Orchestra){
+      s.world.background=sky;
+      rig.position.set(0,0,0);
+      ball.scale.setScalar(1);
       const b=clamp(f.beat-44,0,6), u=b/6;
       const step=clamp((frac(b)-.082)/.918), last=smooth(5,6,b);
       const x=(b-3)*2*width, z=1.83+.19*Math.sin(b*PI*.8)+.46*last;
@@ -100,7 +111,7 @@ export function createPiano(renderer:T.WebGLRenderer):SetInstance {
         strings[j](age);
         if(j===current){
           y-=(z-pivot)*Math.tan(angle);
-          impact.visible=age>=0&&age<.44;
+          impact.visible=f.beat>=44&&age>=0&&age<.44;
           const hitZ=1.83+.19*Math.sin(j*PI*.8);
           impact.position.set((2*j-6)*width,-(hitZ-pivot)*Math.tan(angle)+.03,hitZ);
           impact.rotation.x=angle;
@@ -116,6 +127,12 @@ export function createPiano(renderer:T.WebGLRenderer):SetInstance {
       s.aim(view,aim,38,0,1.14,0,[x,y,z]);
       s.key.position.set(x-3.4,10,4.5);
       s.key.target.position.x=x;
+      if(rear){
+        const exit=f.beat>47;
+        const stowed=exit?smooth(keysDown,drumsIn,f.beat):1-smooth(keysUp,44,f.beat);
+        rig.position.set(0,-14.45*stowed,5.05*stowed);
+        carryDot(s,ball,rear,exit?smooth(49.6,drumsIn,f.beat):1-smooth(43.71,44,f.beat));
+      }
       s.draw(renderer,f);
     },
     dispose(){s.dispose();}

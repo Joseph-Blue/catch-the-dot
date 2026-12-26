@@ -10,7 +10,9 @@ import {createTheatre} from './sets/theatre';
 import {createSling} from './sets/sling';
 import {seaLyrics} from './art/seaLyrics';
 import {createAfterglow} from './sets/afterglow';
+import {fanfare,keysUp,keysDown} from './sets/vinyl/change';
 import {createVinyl} from './sets/vinyl';
+import {endToken} from './sets/vinyl/reply';
 import {createTransfer} from './sets/transfer';
 import {deskLyrics,switchToDesk} from './sets/transfer/letter';
 import {createPinball} from './sets/pinball';
@@ -51,10 +53,23 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
  const post=finish(renderer,width,height),c=post.c;
  let credits:ReturnType<typeof openingCredits>|undefined;
  const instances=new Map<SetFactory,SetInstance>();
+ // Keep both cameras alive while one stage passes behind another. Refresh
+ // recency on seeks so acquiring the foreground cannot evict its backdrop.
+ function acquire(make:SetFactory){
+  const cached=instances.get(make);
+  if(cached)instances.delete(make);
+  const set=cached??make(renderer);
+  instances.set(make,set);
+  if(instances.size>3){
+   const key=instances.keys().next().value!;
+   instances.get(key)!.dispose();instances.delete(key);
+  }
+  return set;
+ }
  function draw(seconds:number,captions=true){
   const f=frameState(clamp(seconds,0,DURATION-.001),width,height),{beat:b,section,t}=f;
   f.captions=captions;
-  const make=b>=44&&b<50?createPiano:
+  const make=b>=keysUp&&b<50?createPiano:
     b>=55&&b<68?createTheatre:
     b>=80.4&&b<90.78?createSorter:
     b>=90.78&&b<100?createParcel:
@@ -63,16 +78,12 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
     b>=320&&b<328?createSling:
     b>=624&&b<652?createCoda:factories[section];
   if(!make)throw new Error(`Missing scene for ${section}`);
-  let set=instances.get(make);
-  if(!set){
-   set=make(renderer);instances.set(make,set);
-   set.draw(f);
-   if(instances.size>3){
-    const key=instances.keys().next().value!;
-    instances.get(key)!.dispose();instances.delete(key);
-   }
-  }
-  set.draw(f);
+  const overlap=(b>fanfare&&b<36)||(make===createPiano&&(b<44||b>keysDown));
+  const rear=overlap?acquire(createVinyl).orchestra!(f):undefined;
+  const fresh=!instances.has(make);
+  const set=acquire(make);
+  if(fresh)set.draw(f,rear);
+  set.draw(f,rear);
   if(b>=36&&b<56){
    (credits??=openingCredits()).draw(renderer,f);
   }else if(credits){credits.dispose();credits=undefined}
@@ -82,13 +93,14 @@ export async function createFilm(canvas:HTMLCanvasElement,base='/'){
   let bare=false;
   // The credit sequence, on-set lettering, instruments and match wipes belong
   // to the scene. Switch only the sung overlay and its associated highlights.
-  if(!captions){
+  if(section==='encore'&&b>=658)endToken(c,b);
+  else if(!captions){
    if(section==='scratch'&&b>=231.19)switchToDesk(c,f);
    else if(make===createTransfer&&b>=278.25)deskLyrics(c,f);
    else if(make===createPinball)pinLyrics(c,f);
    else bare=true;
   }
-  else if(section==='afterglow'){set.overlay?.(c,f);seaLyrics(c,f)}
+  else if(section==='afterglow'){seaLyrics(c,f);set.overlay?.(c,f)}
   else if(make===createSling&&t>=134.49)punchLyrics(c,f);
   else if(section==='scratch'&&b<194)scratchType(c,f);
   else if(section==='scratch'&&b>=231.19)switchToDesk(c,f);

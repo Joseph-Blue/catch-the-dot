@@ -1,5 +1,71 @@
+// The same bevelled type as the little paper theatre, seen from a lower,
+// closer camera. The brass edge picks up the gate's light on its way round.
+import * as T from 'three';
+import {TypeCase} from '../../src/sets/keys/type';
+import {overprint} from '../../src/sets/credits/composite';
+import {free,rng} from '../../src/sets/afterglow/helpers';
 import {spark} from '../../src/art/draw';
-import {rng} from '../../src/sets/afterglow/helpers';
+
+export function title(renderer:T.WebGLRenderer,w:number,h:number){
+ const stage=new T.Scene();
+ const camera=new T.PerspectiveCamera(33,16/9,250,4300);
+ camera.position.z=540/Math.tan(camera.fov*Math.PI/360);
+ camera.setViewOffset(w,h,(960-474)*w/1920,0,w,h);
+ const type=new TypeCase(),over=overprint(),slate=new T.Group();
+ stage.add(slate);
+ slate.rotation.set(-.413,-.159,.123,'ZXY');
+ const shaders=[0,1].map(row=>new T.ShaderMaterial({
+  uniforms:{row:{value:row}},
+  vertexShader:`
+    varying vec3 p,n;
+    varying float streak;
+    void main(){
+      p=position;
+      n=normalMatrix*normal;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      streak=(gl_Position.x-.51*gl_Position.y)/gl_Position.w;
+    }`,
+  fragmentShader:`
+   uniform float row;
+   varying vec3 p,n;
+   varying float streak;
+   void main(){
+     vec3 N=normalize(n);
+     float l=dot(N,normalize(vec3(.45,.81,.57)));
+     float d=clamp((.156-p.z)/.164,0.,1.);
+     float h=clamp(p.y+.50,0.,1.);
+     float w=sin(streak*10.13-.6);
+     float gloss=pow(.5+.5*w,7.);
+     vec3 pearl=mix(vec3(.692,.679,.826),vec3(1.,.988,.907),smoothstep(.02,.53,h));
+     vec3 sun=mix(vec3(1.,.295,.006),vec3(1.,.857,.144),smoothstep(.0,.84,h));
+     vec3 enamel=mix(pearl,sun,row);
+     enamel+=vec3(.186,.133,.114)*smoothstep(.521,.543,h+.169*p.x);
+     enamel+=vec3(.38,.21,.13)*gloss*(.36+.51*h);
+     vec3 rim=mix(vec3(.447,.143,.036),vec3(1.,.946,.636),.5+.5*l);
+     vec3 side=mix(vec3(.025,.054,.479),vec3(.73,.044,.021),row);
+     side*=.38+.39*max(l,0.)+.43*sin(d*3.);
+     float foil=(1.-smoothstep(.015,.129,d))+.87*smoothstep(.75,.775,d)*(1.-smoothstep(.825,.85,d));
+     vec3 prop=mix(side,rim,foil);
+     prop+=vec3(.88,.54,.174)*gloss*foil;
+     prop+=vec3(.08,.082,.123)*smoothstep(.9,.96,d);
+     vec3 col=mix(prop,enamel,1.-smoothstep(.0005,.007,d));
+     gl_FragColor=vec4(col,1.);
+   }`}));
+ ['稳稳地','接住你'].forEach((str,i)=>{
+  const {root,chars}=type.line(slate,str,shaders[i],shaders[i]);
+  root.scale.setScalar(i?269:249);
+  root.position.set(i?18:-16,i?-165:150,0);
+  for(const [j,glyph] of chars.entries()){
+   glyph.position.x*=1.04;
+   glyph.position.y=j===1?-.009:.019;
+   glyph.rotation.y=(j-1)*-.068;
+  }
+ });
+ over.draw(renderer,stage,camera,w,h,1);
+ over.dispose();
+ free(stage);
+}
+
 type Ctx=CanvasRenderingContext2D;
 function flare(c:Ctx,x:number,y:number,r:number,tone='#fff4d3'){
  c.save();
@@ -14,69 +80,47 @@ function flare(c:Ctx,x:number,y:number,r:number,tone='#fff4d3'){
  spark(c,0,0,r,tone,0,4,.093);
  c.restore();
 }
-function starlight(c:Ctx){
- const roll=rng(29123);
- c.save();c.globalCompositeOperation='lighter';
- for(let i=0;i<910;i++){
-  const x=roll()*1920,y=roll()*1080,r=.3+1.8*roll()**9;
-  if(Math.hypot(x-1425,y-479)<149||x>1100&&y>497&&y<820)continue;
-  c.globalAlpha=.11+.45*roll();
-  c.fillStyle=roll()>.42?'#928adc':'#ffd4ac';
+export function imprint(c:Ctx){
+ const roll=rng(2048);
+ c.save(); c.globalCompositeOperation='lighter';
+ for(let i=0;i<1324;i++){
+  const x=roll()*1920,y=roll()*1080,r=.25+1.55*roll()**8;
+  if(x>895&&x<1811&&y>120&&y<1010)continue;
+  c.globalAlpha=.11+.35*roll(); c.fillStyle=roll()<.53?'#89ceff':'#ffbc81';
   c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill();
  }
  c.restore();
- [[183,212,8],[88,810,4],[823,132,12],[528,119,6],[696,881,6],[279,969,9],
- [1154,252,11],[1231,906,16],[1759,149,14],[1578,91,7],[1882,684,6],
- [1088,718,9],[927,261,8],[1092,80,6],[1891,297,5],[1478,1023,6]].forEach(([x,y,r])=>flare(c,x,y,r));
-}
-function type(c:Ctx){
  c.save();
- c.translate(525,536);c.rotate(-.12);
- c.textBaseline='middle';c.textAlign='center';
- c.save();
- c.transform(1,0,-.170,1,0,0);
- c.shadowColor='#13072f8e';const scale=c.canvas.width/1920; c.shadowBlur=21*scale;c.shadowOffsetY=7*scale;
- const palette=c.createLinearGradient(0,-267,0,267);
- palette.addColorStop(0,'#fffef2');palette.addColorStop(.43,'#fff6db');
- palette.addColorStop(.63,'#fff8f3');palette.addColorStop(1,'#ffe8c8');
- c.fillStyle=palette;c.strokeStyle=palette;c.lineWidth=2.2;c.lineJoin='round';
- function letter(ch:string,x:number,y:number,s:number){
-  c.font='600 '+s+'px Page';
-  c.strokeText(ch,x,y);c.fillText(ch,x,y);
+ c.translate(451,171);
+ c.rotate(-.119);
+ c.transform(1,0,-.12,1,0,0);
+ c.font='900 39px Block';
+ c.textBaseline='middle';
+ c.textAlign='center';
+ c.letterSpacing='8px';
+ c.fillStyle='#ffedbd';
+ c.fillText('CATCH THE DOT',0,0);
+ for(const s of [-1,1]){
+   c.save();c.scale(s,1);
+   spark(c,253,1,12,'#ffcd47',0,4,.38);
+   for(let j=0;j<3;j++){
+     const y=-7+8*j;
+     c.beginPath();
+     c.moveTo(271,y-2.6);c.lineTo(364-j*17,y-2.6);c.lineTo(358-j*17,y+2.6);c.lineTo(271,y+2.6);c.fill();
+   }
+   c.restore();
  }
- letter('稳',-306,-131,247);letter('稳',-53,-129,243);letter('地',188,-110,205);
- letter('接',-170,133,248);letter('住',78,133,244);letter('你',323,126,249);
  c.restore();
- c.fillStyle='#ffe5ba';c.font='500 26px "Liberation Serif",serif';c.letterSpacing='12px';
- c.fillText('I’LL CATCH YOU',-83,-325);
- const tail=c.createLinearGradient(-422,0,281,0);
- tail.addColorStop(0,'#ffdaa700');tail.addColorStop(.17,'#ffdaa7da');tail.addColorStop(.45,'#fff7cc');tail.addColorStop(.83,'#ffdaa7ad');tail.addColorStop(1,'#ffdaa700');
- c.fillStyle=tail;c.fillRect(-422,-327,134,1.2);c.fillRect(108,-327,173,1.2);
- spark(c,113,-326,7,'#ffebc6',0,4,.34);
- spark(c,-295,-326,7,'#ffebc6',0,4,.34);
- c.restore();
-}
-function ribbon(c:Ctx){
- c.save();
- c.globalCompositeOperation='lighter';
- const arc=c.createLinearGradient(0,0,1357,0);
- arc.addColorStop(0,'#deb3ff00');arc.addColorStop(.28,'#ffdda695');arc.addColorStop(.67,'#fff4c8');arc.addColorStop(.76,'#f9c073');arc.addColorStop(1,'#ffbc5211');
- c.fillStyle=arc; c.shadowColor='#ffa642f4';c.shadowBlur=13*c.canvas.width/1920;
- c.beginPath();c.moveTo(-5,913);c.bezierCurveTo(379,1019,939,711,1258,807);c.bezierCurveTo(934,725,399,1024,-5,913);c.fill();
- c.strokeStyle=arc;c.lineWidth=1;c.beginPath();c.moveTo(34,962);c.bezierCurveTo(602,977,927,676,1238,790);c.stroke();
- c.strokeStyle='#ffe7af50';c.lineWidth=1;c.beginPath();c.moveTo(324,921);c.bezierCurveTo(659,851,917,883,1067,803);c.stroke();
- c.restore();
- flare(c,863,821,21,'#ffefba');
-}
-
-export function title(c:Ctx){
- const shade=c.createLinearGradient(0,0,1184,0);
- shade.addColorStop(0,'#08062eb8');
- shade.addColorStop(.40,'#0a092ab0');
- shade.addColorStop(.74,'#08062487');
- shade.addColorStop(1,'#120a2a00');
- c.fillStyle=shade;c.fillRect(0,0,1920,1080);
- starlight(c);ribbon(c);type(c);
- flare(c,1741,404,33,'#ffcc79');
- flare(c,1379,437,15,'#ffd696');
+ flare(c,1130,250,15);
+ flare(c,1295,329,32);
+ flare(c,502,280,30);
+ flare(c,119,601,19,'#ffdd86');
+ flare(c,1812,658,24);
+ flare(c,905,994,35,'#ffce67');
+ flare(c,1681,94,21,'#ffeac1');
+ flare(c,697,936,15,'#ffdda1');
+ flare(c,391,61,8,'#c1eaff');
+ flare(c,62,319,12,'#beeaff');
+ flare(c,1349,915,15,'#a9dcff');
+ flare(c,1484,984,25,'#a9e8ff');
 }

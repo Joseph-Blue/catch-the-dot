@@ -1,6 +1,26 @@
 import * as T from 'three';
-import {font} from '../../art/draw';
-import {circle, ink, milk, paper, print, range, red, TAU, texture} from './studio';
+import {font, type Ctx} from '../../art/draw';
+import {circle, ink, milk, paper, print, range, red, smooth, TAU, texture} from './studio';
+
+// One last token follows the imprint. The cursor pulses without disappearing.
+const signoff='<|endoftext|>|';
+export function endToken(c:Ctx,beat:number){
+  const alpha=smooth(range(beat,658,658.29));
+  const cursor=signoff.slice(-1);
+  c.save();
+  c.font=font(34,'mono');
+  c.textAlign='right';
+  c.textBaseline='alphabetic';
+  c.shadowColor='#08061b';
+  c.shadowBlur=5*c.getTransform().a;
+  c.fillStyle=milk;
+  c.globalAlpha=.93*alpha;
+  c.fillText(signoff.slice(0,-1),1836-c.measureText(cursor).width,1006);
+  c.fillStyle='#ff6340';
+  c.globalAlpha=alpha*(.8+.2*Math.cos(Math.PI*(beat-658.3)));
+  c.fillText(cursor,1836,1006);
+  c.restore();
+}
 
 // The last bounce irons out the original impression. Only the paper inside
 // the red timing ring slips on the spindle. The outer grooves coast normally.

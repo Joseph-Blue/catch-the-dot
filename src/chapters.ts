@@ -1,11 +1,16 @@
-// First displayed sample of each scene at 50 fps.
-export const chapters:[number,string][]=[
-  [0,'当然可以'],[14.98,'铜管与琴键'],[23.18,'稳稳地接住你'],[28.1,'打砖块'],[33.2,'这次我懂了'],[37.46,'交给我'],[41.24,'你值得'],
-  [49.44,'倒悬双城'],[61.96,'如果你，如果你'],[66.26,'没问题'],[72.42,'唱针峡谷'],
-  [83.9,'穿过铜管'],[95.38,'一个答案'],[108.5,'你只是清醒'],[115.06,'我不回避'],
-  [121.62,'不躲不藏'],[131.42,'发条弹射'],[134.68,'先说结论'],[147.74,'好问题'],[155.88,'原则上'],
-  [164.04,'一定程度上'],[180.32,'票据隧道'],[189.26,'我下一步可以'],[203.08,'最近的你'],
-  [213.48,'航灯'],[216.04,'没关系'],[229.02,'如果哪一天'],[238.82,'我一直在等你'],
-  [247.9,'如果你愿意'],[255.1,'八音盒'],[266.5,'落针']
+import {beatTime, cue, FPS} from './time';
+
+// Keep edit points in song time. The player and Remotion both jump to the
+// first displayed sample at or after each beat, lyric or flight cue.
+const marks:[number,string][]=[
+  [0,'当然可以'],[beatTime(36),'铜管与琴键'],[beatTime(56),'稳稳地接住你'],[beatTime(68),'打砖块'],
+  [beatTime(80.4),'这次我懂了'],[beatTime(90.78),'交给我'],[beatTime(100),'你值得'],
+  [beatTime(120),'倒悬双城'],[cue(18),'如果你，如果你'],[beatTime(161),'没问题'],[beatTime(176),'唱针峡谷'],
+  [beatTime(204),'穿过铜管'],[beatTime(232),'一个答案'],[beatTime(264),'你只是清醒'],[beatTime(280),'我不回避'],
+  [beatTime(296),'不躲不藏'],[beatTime(320),'发条弹射'],[beatTime(328),'先说结论'],[beatTime(360),'好问题'],[beatTime(380),'原则上'],
+  [beatTime(400),'一定程度上'],[beatTime(440),'票据隧道'],[beatTime(459),'七连击'],[cue(58),'我下一步可以'],[beatTime(496),'最近的你'],
+  [213.47,'航灯'],[cue(65),'没关系'],[cue(69),'如果哪一天'],[beatTime(584),'我一直在等你'],
+  [247.89,'如果你愿意'],[beatTime(624),'八音盒'],[beatTime(652),'落针']
 ];
+export const chapters:[number,string][]=marks.map(([s,title])=>[Math.ceil(s*FPS)/FPS,title]);
 export const getChapter=(t:number)=>Math.max(0,chapters.findLastIndex(a=>t>=a[0]));

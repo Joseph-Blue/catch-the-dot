@@ -50,9 +50,10 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
  ];
  // The exit stays flush during launch. On the fourth hit three pistons
  // clear the ball and open a sightline along the incoming sky rail.
- const gate=group(base);
+ const gate=group(base),exit=new T.Group();
  for(let j=0;j<3;j++){
   const z=-5.82-.431*j;
+  exit.position.z=z;
   ring(gate,j===1?m.cyan:s.gold,[0,0,z],1.21,.083,64,10,PI).rotation.x=PI/2;
   ring(gate,j===1?m.cyan:m.gold,[0,.009,z-.08],1.137,.03,52,8,PI).rotation.x=PI/2;
   for(const side of [-1,1]){
@@ -63,7 +64,7 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
    cylinder(gate,m.gold,[x,-.55,z],.109,.081);
   }
  }
- weld(gate);
+ weld(gate);gate.add(exit);
  const lights=Array.from({length:8},(_,i)=>flat(yellow));
  for(let i=0;i<64;i++){
   const side=i%2===0?1:-1,j=Math.floor(i/2);
@@ -79,7 +80,8 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
   // ramps through the insert and exit shots, preserving eyelines at each cut.
   const shift=185*step(b,282.46,283.82)*(1-step(b,303.13,303.93));
   s.camera.setViewOffset(1920,1080,shift,0,1920,1080);
-  gate.position.y=mix(-1.32,1.51,step(b,HIT[0][3],303.4));
+  gate.scale.y=1;
+  gate.position.set(0,mix(-1.32,1.51,step(b,HIT[0][3],303.4)),0);
   for(const run of mechanisms)run(b);
   project(f);
   lights.forEach((mat,i)=>mat.color.set(i>=4?'#96fff4':'#ffce78').multiplyScalar(.44+.91*((.5+.5*cos((i+b*3)*PI/4))**4)+.13*f.kick));
@@ -119,5 +121,5 @@ export function makeTable(s:Studio,m:Finishes,glow:T.Texture){
    eye([pos[0],pos[1]+2.41-1.11*u,pos[2]+3.13-.9*u],[pos[0]-.087*align,pos[1]+.17,pos[2]-.057+.919*align],58,0,1.05,.16+u*.21,pos)
   }
  }
- return {base,draw}
+ return {base,draw,exit}
 }

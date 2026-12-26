@@ -6,6 +6,7 @@ import {makeAccordion} from './accordion';
 import {makeStamp} from './stamp';
 import {makeLine} from './line';
 import {paperFeed} from './feed';
+import {pressFront} from './engage';
 import {makeEject} from './eject';
 
 // The two presses hand the ball to the conveyor at different depths.
@@ -30,9 +31,12 @@ export const createFineprint:SetFactory=renderer=>{
  const s=new Studio(renderer);
  const sets={wheels:makeWheels(s),accordion:makeAccordion(s),stamp:makeStamp(s),line:makeLine(s),eject:makeEject(s)};
  const feed=paperFeed(s,renderer);
+ const front=pressFront(s,renderer);
  return {
    draw(f){
      const b=f.beat;
+     front.clear();
+     sets.stamp.ball.renderOrder=0;
      const active=b<404 ? sets.wheels :
                   b<408 ? sets.stamp :
                   b<416 ? sets.line :
@@ -45,12 +49,23 @@ export const createFineprint:SetFactory=renderer=>{
        handoff(s,state.beat);
      });
      for(const rig of Object.values(sets))rig.base.visible=rig===active;
-     active.draw(f);
+     const inlet=b<404 ? 404 : 420;
+     if(b>inlet-.69&&b<inlet){
+       const rig=inlet===404 ? sets.wheels : sets.accordion;
+       const q=ramp(inlet-.69,inlet,b);
+       rig.draw(f,smooth(0,.98,q));
+       const from=front.capture(f,rig.ball);
+       rig.base.visible=false;
+       sets.stamp.base.visible=true;
+       sets.stamp.draw(f);
+       sets.stamp.ball.renderOrder=6;
+       front.drop(sets.stamp.ball,from,q);
+     }else active.draw(f);
      handoff(s,b);
      sets.line.ball.renderOrder=feeding?6:0;
      if(feeding)feed.release(sets.line.ball);
      s.draw(renderer,f);
    },
-   dispose(){feed.dispose();s.dispose()}
+   dispose(){front.dispose();feed.dispose();s.dispose()}
  };
 };

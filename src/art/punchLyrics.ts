@@ -1,6 +1,6 @@
 import type {FrameState} from '../types';
 import {arc, idxAt, lyrics, pop, smooth, TAU} from '../time';
-import {at, blue, bone, type Ctx, ink, line, mint, red, spark, yellow} from './draw';
+import {at, blue, bone, type Ctx, ink, mint, red, yellow} from './draw';
 import {letters} from './letter';
 
 type Run = {
@@ -98,37 +98,14 @@ function rapidFire(c:Ctx,f:FrameState,id:number) {
 
 function catchLine(c:Ctx,f:FrameState) {
   const {t,beat:b}=f;
-  // “原则上” is sung on three life-size 3D letters. Collect them in the
-  // lower line once the camera leaves them, preserving the held “你”.
-  const wave=(b-387)*TAU/4;
+  // Finish the line under the physical sign. The orbital flight plays clear.
+  const drop=smooth(158.62,158.72,t);
+  if(drop>=1)return;
   const swell=1+.046*Math.sin((b-386)*TAU/8)+.013*f.kick;
-  if(b<387.5){
-    const drop=smooth(158.62,158.72,t);
-    if(drop>=1)return;
-    // Reserve the flight corridor below the marquee. Keep the last three
-    // characters over the same column they occupy after the orbital cut.
-    at(c,1141,921+66*drop,0,swell,swell*(1-.58*drop));
-    c.globalAlpha*=1-drop;
-    run(c,f,48,{x:0,y:0,start:3,size:119,depth:blue,syllabic:true,
-      fill:[bone,bone,yellow],wave,strength:.034});
-    c.restore();
-    return;
-  }
-  const end=smooth(163.55,163.83,t);
-  at(c,960,897+69*end,0,swell,swell*(1-.55*end));
-  c.globalAlpha*=1-end;
-  run(c,f,48,{x:181,y:0,start:3,size:109,entry:'type',strike:158.99,slide:204,depth:blue,
-    fill:[bone,bone,yellow],wave,strength:.034});
-  run(c,f,48,{x:-179,y:0,stop:3,size:109,entry:'type',strike:158.99,
-    slide:-204,fill:yellow,depth:red,wave:wave-3*1.32,strength:.034});
-  const slash=pop((t-159.08)/.33);
-  if(slash>0) {
-    const x=-344+332*slash;
-    const y=81-6*slash;
-    line(c,-344,81,x,y,ink,15);
-    line(c,-344,81,x,y,red,8);
-    spark(c,x,y,40*arc((t-159.08)/.43),bone,wave*.74);
-  }
+  at(c,1141,921+66*drop,0,swell,swell*(1-.58*drop));
+  c.globalAlpha*=1-drop;
+  run(c,f,48,{x:0,y:0,start:3,size:119,depth:blue,syllabic:true,
+    fill:[bone,bone,yellow],wave:(b-387)*TAU/4,strength:.034});
   c.restore();
 }
 

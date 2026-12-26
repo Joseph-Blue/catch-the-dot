@@ -33,7 +33,8 @@ function saved(key:string, value?:number) {
     return storage.getItem(key);
   } catch { return null }
 }
-const frameAt = (t:number) => clamp(Math.floor(t*FPS+1e-5),0,FRAMES-1);
+// Allow for media clocks truncating to whole microseconds and float rounding.
+const frameAt = (t:number) => clamp(Math.floor((t+2e-6)*FPS),0,FRAMES-1);
 const clock = (s:number) => [Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const frameLabel = (frame:number) => '#' + String(frame).padStart(5,'0');
 const restore = clamp(Number(params.get('t') ?? saved('position')) || 0,0,(FRAMES-1)/FPS);
@@ -42,6 +43,7 @@ const icon = (button:HTMLElement,path:string,label:string) => {
   button.setAttribute('aria-label',label);
 };
 for(const [time,title] of chapters) select.add(new Option(clock(time)+'  '+title,String(time)));
+$('frames').title = `当前帧 · ${FPS} fps · 逗号 / 句号逐帧查看`;
 stage.hidden = isFilm;
 movie.hidden = !isFilm;
 notice('载入中…');
@@ -159,7 +161,6 @@ function seek(time:number) {
   media.currentTime = t+(isFilm ? .25/FPS : 0);
   draw(t);
 }
-function chapter(t:number) { seek(Math.ceil(t*FPS-1e-5)/FPS) }
 function tick() {
   draw();
   syncTrack();
@@ -235,7 +236,7 @@ async function showVersion() {
   download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
   download.setAttribute('aria-label',captions?'下载成片':'下载无字幕版');
   download.textContent=(captions?'下载成片':'下载无字幕')+' ↓';
-  $('badge').textContent = live ? edition : '成片 · 50 FPS';
+  $('badge').textContent = live ? edition : `成片 · ${FPS} FPS`;
   // An older preview server, or a folder with only the captioned export,
   // can keep its movie as the clock and use the renderer for the clean view.
   if(isFilm) loadMovie(live?'/film.mp4':src);
@@ -310,9 +311,9 @@ mix.onclick=()=>{original=!original;setTrack()};
 vol.oninput=()=>{muted=false;volume=+vol.value;saved('mv-volume',volume);applySound()};
 sound.onclick=toggleMute;
 play.onclick=toggle;
-select.onchange=()=>{chapter(+select.value);select.blur()};
-$('back').onclick=()=>chapter(chapters[getChapter(media.currentTime-1.4)][0]);
-$('next').onclick=()=>chapter(chapters[Math.min(chapters.length-1,getChapter(media.currentTime)+1)][0]);
+select.onchange=()=>{seek(+select.value);select.blur()};
+$('back').onclick=()=>seek(chapters[getChapter(media.currentTime-1.4)][0]);
+$('next').onclick=()=>seek(chapters[Math.min(chapters.length-1,getChapter(frameAt(media.currentTime)/FPS)+1)][0]);
 
 let idleTimer=0, clickTimer=0;
 function wake() {

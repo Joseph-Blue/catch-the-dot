@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {box,cylinder,dome,flat,group,mesh,paint,ring,Studio,weld,XYZ} from '../vinyl/studio';
-import {arc,frac,hash,lerp,ramp,smooth} from '../../time';
+import {arc,beatTime,frac,hash,lerp,ramp,smooth} from '../../time';
+import {perform} from '../../acting';
+
+const radius=.383,faceY=.056,firstHit=18.14,secondHit=22.26;
 
 // A sheet peels up into a paper glider. Its central crease is the ball's seat.
 function plane(s:Studio,root:T.Group){
@@ -23,7 +26,7 @@ function plane(s:Studio,root:T.Group){
   face(stamp,on(.9,.018),on(.991,.004),on(.82,.166));
  }
  weld(g);
- const ball=dome(g,s.dotPaint,[0,.41,.2],.383,48);
+ const ball=dome(g,s.dotPaint,[0,.41,.2],radius,48);
  return {g,ball};
 }
 
@@ -71,7 +74,7 @@ export function airmail(s:Studio,root:T.Group,paper:T.Material,folder:(parent:T.
  const catches=[-1,1].map((side,i)=>{
   const g=group(world,side*1.72,.35,-8.79);
   cylinder(g,navy,[0,-.08,0],.74,.14);
-  cylinder(g,white,[0,.016,0],.66,.08);
+  cylinder(g,white,[0,faceY-.04,0],.66,.08);
   ring(g,rim,[0,.049,0],.676,.056);
   const tick=group(g);
   for(const [x,z,angle,len] of [[-.215,.106,-.68,.39],[.098,.002,.84,.748]]){
@@ -90,7 +93,7 @@ export function airmail(s:Studio,root:T.Group,paper:T.Material,folder:(parent:T.
   craft.g.position.set(x,y,run);
   craft.g.rotation.set(-.13+.06*dive,-.26*Math.cos(2*Math.PI*u-.61)*(1-dive),.29*Math.sin(2*Math.PI*u-.61)*(1-dive));
   craft.g.scale.set(1-.35*beyond,1,1-.59*dive);
-  const left=ramp(16.94,18.14,b),right=ramp(18.14,22.26,b),recover=ramp(22.26,23.23,b);
+  const left=ramp(16.94,firstHit,b),right=ramp(firstHit,secondHit,b),recover=ramp(secondHit,23.23,b);
   const bx=-1.72*left+3.44*right-1.72*recover;
   const jump=.86*arc(left)+.96*arc(right)+.65*arc(recover);
   craft.ball.scale.set(1/craft.g.scale.x,1,1/craft.g.scale.z);
@@ -98,13 +101,27 @@ export function airmail(s:Studio,root:T.Group,paper:T.Material,folder:(parent:T.
   craft.ball.position.y=.415+.19*arc(frac(b))*(1-beyond)+.26*beyond+jump;
   catchFile(1,1,0);
   catches.forEach(({g,tick},i)=>{
-   const down=ramp(i?22.25:18.14,i?22.61:18.5,b);
+   const dt=b-(i?secondHit:firstHit),press=arc(dt/.36);
    const reveal=smooth(16.24+.46*i,17.43+.35*i,b);
-   g.position.y=-1.42+reveal*1.78-.24*arc(down);
+   // Slide along the sloping inside cover as the receiver unfolds and yields.
+   g.position.y=lerp(-1.42,.49,reveal)-.16*press;
+   g.position.z=-8.79-.52*(1-reveal)-.11*press;
    g.scale.setScalar(.01+.99*reveal);
-   tick.visible=down>.025;
-   tick.scale.setScalar(.52+down*.48+.31*arc(down));
-   tick.position.y=.52*(1-down);
+   const contact=1-smooth(.035,.17,Math.abs(dt));
+   if(contact>0){
+    // The glider is pitched, so squash and sideways bulge both contribute
+    // to the vertical radius. Hold the bottom on the moving pad at impact.
+    const stretch=perform(beatTime(b+232),b+232).stretch;
+    const cs=Math.cos(craft.g.rotation.x),sn=Math.sin(craft.g.rotation.x);
+    const extent=radius*Math.hypot(cs*stretch,sn/Math.sqrt(stretch));
+    const seat=(g.position.y+faceY+extent-y+sn*craft.ball.position.z*craft.g.scale.z)/cs;
+    craft.ball.position.y=lerp(craft.ball.position.y,seat,contact);
+   }
+   // Raise the check from its foot once the ball has cleared the face.
+   const stamp=smooth(.105,.42,dt),size=stamp+.52*arc(stamp);
+   tick.visible=size>0;
+   tick.scale.setScalar(size);
+   tick.position.y=faceY-.055*size;
   });
   pages.forEach(({g,side,z})=>{
    const open=smooth(-3.8,.1,z-run);

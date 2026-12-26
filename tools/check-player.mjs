@@ -3,11 +3,20 @@ import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {mkdir,copyFile,symlink,unlink} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as wait} from 'node:timers/promises';
+import film from '../src/data/film.json' with {type:'json'};
+import features from '../src/data/features.json' with {type:'json'};
+import score from '../src/data/beat.json' with {type:'json'};
+
+const fps=film.fps,frames=Math.round(fps*features.duration);
+const label=f=>'#'+String(f).padStart(5,'0');
+const at=(s,step=0)=>label(Math.floor(s*fps)+step);
+const last=label(frames-1);
+const filmBadge=`成片 · ${fps} FPS`;
 
 // Smoke test both local MP4s and the real-time fallback. Only the links in
 // this temporary server are removed when simulating a missing export.
@@ -19,6 +28,12 @@ const url='http://127.0.0.1:'+port;
 const normal='稳稳地接住你 - MV.mp4',clean='稳稳地接住你 - 无字幕.mp4';
 const cleanSrc=path.resolve('out/'+clean);
 if(!existsSync(cleanSrc)||!existsSync(path.resolve('out/'+normal))) throw Error('Export both 1080p movies before the player test.');
+for(const file of [path.resolve('out/'+normal),cleanSrc]){
+  const stream=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate,nb_frames','-of','json',file],{encoding:'utf8'})).streams[0];
+  const [rate,scale]=stream.avg_frame_rate.split('/').map(Number);
+  assert.equal(rate/scale,fps,file+' frame rate');
+  assert.equal(Number(stream.nb_frames),frames,file+' frame count');
+}
 const link=async(file,to)=>{await unlink(to).catch(err=>{if(err.code!=='ENOENT')throw err});await symlink(file,to)};
 for(const d of ['tools','web','out','.work/live'])await mkdir(dir+'/'+d,{recursive:true});
 for(const p of ['web/index.html','tools/serve.mjs'])await copyFile(p,dir+'/'+p);
@@ -72,8 +87,8 @@ const expect=async(label,props={},sync=false)=>{
    }catch(e){console.error('STATE',s);throw e}
    return s;
 };
-const filmOn={isCc:true,src:'film.mp4',dl:'film.mp4',name:normal,visible:true};
-const filmOff={isCc:false,src:'clean.mp4',dl:'clean.mp4',name:clean,visible:true};
+const filmOn={mode:filmBadge,isCc:true,src:'film.mp4',dl:'film.mp4',name:normal,visible:true};
+const filmOff={mode:filmBadge,isCc:false,src:'clean.mp4',dl:'clean.mp4',name:clean,visible:true};
 const capture=async()=>page.evaluate(()=>{
    const source=movie.hidden?stage:movie;
    const snap=document.createElement('canvas');snap.width=320;snap.height=180;
@@ -83,14 +98,14 @@ const capture=async()=>page.evaluate(()=>{
 const compare=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
 await size(1366,768);
 await open('?t=68.98');
-await expect('film initial',{...filmOn,frame:'#03449',paused:true});await shot('on');
+await expect('film initial',{...filmOn,frame:at(68.98),paused:true});await shot('on');
 const main=await capture();
-await click('cc');await expect('film clean',{...filmOff,frame:'#03449',paused:true,cached:'0'});await shot('off');
+await click('cc');await expect('film clean',{...filmOff,frame:at(68.98),paused:true,cached:'0'});await shot('off');
 const alt=await capture();
 console.log('difference',compare(main,alt));assert.ok(compare(main,alt)>.35);
-await key('Period');await expect('frame forward',{frame:'#03450',paused:true});
-await key('c');await expect('caption key',{...filmOn,frame:'#03450',paused:true});
-await key('Comma');await expect('frame backward',{frame:'#03449',paused:true});
+await key('Period');await expect('frame forward',{frame:at(68.98,1),paused:true});
+await key('c');await expect('caption key',{...filmOn,frame:at(68.98,1),paused:true});
+await key('Comma');await expect('frame backward',{frame:at(68.98),paused:true});
 await page.evaluate(()=>{movie.playbackRate=1.25;vol.value='.37';vol.dispatchEvent(new Event('input'))});
 await key('Space');await wait(280);
 const a=await expect('running',{...filmOn,paused:false,rate:1.25});
@@ -109,14 +124,29 @@ await page.evaluate(()=>{for(let i=0;i<11;i++)cc.click()});
 await wait(150);
 const d=await expect('11 swaps',{...filmOn,paused:false,vol:.37,rate:1.25});
 assert.ok(d.time>=c.time&&d.time<c.time+2,'11 swaps jumped');
-await key('Space');await key('End');await expect('at end',{frame:'#13535',paused:true});await click('cc');
-await expect('swap last frame',{...filmOff,frame:'#13535',paused:true});
+await key('Space');await key('End');await expect('at end',{frame:last,paused:true});await click('cc');
+await expect('swap last frame',{...filmOff,frame:last,paused:true});
+await key('Period');await expect('no overrun',{frame:last});
+await key('Comma');await expect('penultimate',{frame:label(frames-2)});
 await key('Home');await expect('home',{frame:'#00000'});await click('cc');await expect('swap first frame',{...filmOn,frame:'#00000',paused:true});
+const chapterTimes=await page.evaluate(()=>Array.from(chapters.options,o=>Number(o.value)));
+assert.equal(chapterTimes.length,32);
+assert.ok(chapterTimes.every((s,i)=>Math.abs(s*fps-Math.round(s*fps))<1e-6&&(!i||s>chapterTimes[i-1])));
+assert.ok((await page.$eval('#frames',e=>e.title)).includes(fps+' fps'));
+await click('next');await expect('brass start',{frame:label(Math.ceil(score.beats[36]*fps))});
+await click('next');await expect('title start',{frame:label(Math.ceil(score.beats[56]*fps))});
+await click('back');await expect('previous chapter',{frame:label(Math.ceil(score.beats[36]*fps))});
+const roll=await page.evaluate(()=>Array.from(chapters.options).find(o=>o.text.includes('七连击'))?.value);
+assert.ok(roll);
+await page.select('#chapters',roll);
+await expect('seven strokes lead-in',{frame:label(Math.ceil(score.beats[459]*fps))});
+await page.select('#chapters',String(chapterTimes.at(-1)));
+await expect('last chapter',{frame:label(Math.ceil(score.beats[652]*fps))});
 await open('?t=206.5&cc=0');
-await expect('query clean',{...filmOff,frame:'#10325',vol:.37});
-await click('cc');await expect('query toggle',{...filmOn,frame:'#10325',cached:'1'});
+await expect('query clean',{...filmOff,frame:at(206.5),vol:.37});
+await click('cc');await expect('query toggle',{...filmOn,frame:at(206.5),cached:'1'});
 await click('cc');await expect('stored',{...filmOff,cached:'0'});
-await open('?t=116.5');await expect('preference',{...filmOff,frame:'#05825'});
+await open('?t=116.5');await expect('preference',{...filmOff,frame:at(116.5)});
 for(const [w,h] of [[390,844],[320,568],[360,740],[550,716],[551,741],[667,375],[730,410],[783,405],[896,414],[1024,768]]){
  await size(w,h);await wait(80);await shot('w'+w);await expect('size '+w);
  await page.evaluate(()=>update.hidden=false);await expect('with update '+w);
@@ -124,15 +154,18 @@ for(const [w,h] of [[390,844],[320,568],[360,740],[550,716],[551,741],[667,375],
 }
 await size(1280,800);
 await open('?t=206.5&cc=1&live&w=960');
-await expect('live',{src:'',frame:'#10325',visible:false,isCc:true,paused:true});await shot('liveon');
+await expect('live',{src:'',frame:at(206.5),visible:false,isCc:true,paused:true});await shot('liveon');
 const before=await capture();
-await key('c');await expect('live clean',{src:'',frame:'#10325',visible:false,isCc:false,paused:true});await shot('liveoff');
+await key('c');await expect('live clean',{src:'',frame:at(206.5),visible:false,isCc:false,paused:true});await shot('liveoff');
 const after=await capture();
 const change=compare(before,after);
 console.log('live difference',change);assert.ok(change>.35,'no live difference');
-await click('cc');await expect('live on',{frame:'#10325',isCc:true});
+await click('cc');await expect('live on',{frame:at(206.5),isCc:true});
 const back=await capture();console.log('replay delta',compare(before,back));assert.ok(compare(before,back)<.2);
-await key('Period');await expect('live step',{frame:'#10326',isCc:true});
+await key('Period');await expect('live step',{frame:at(206.5,1),isCc:true});
+await key('Period');await page.waitForFunction(()=>!audio.seeking);
+await expect('live fractional timestamp',{frame:at(206.5,2)});
+await key('Comma');await expect('live reverse',{frame:at(206.5,1)});
 await click('mix');await key('Space');await wait(300);await click('cc');await wait(200);
 await expect('live playing',{audio:'原曲',isCc:false,paused:false});
 await key('Space');await expect('live paused',{paused:true});
@@ -143,15 +176,17 @@ await click('cc');await page.waitForFunction(()=>!stage.hidden);
 await expect('clean removed during playback',{visible:false,src:'film.mp4',dl:'none',isCc:false,paused:false});
 await key('Space');
 await open('?cc=1&t=206.5&w=960');
-await expect('only main',{...filmOn,frame:'#10325'});
+await expect('only main',{...filmOn,frame:at(206.5)});
 await click('cc');await page.waitForFunction(()=>!stage.hidden);
-await expect('clean hybrid',{visible:false,src:'film.mp4',frame:'#10325',dl:'none',isCc:false});
+await expect('clean hybrid',{visible:false,src:'film.mp4',frame:at(206.5),dl:'none',isCc:false});
 await key('Space');await wait(200);await click('cc');
 await expect('hybrid return',{...filmOn,paused:false});
 await unlink(dir+'/out/'+normal);
 await open('?cc=1&t=206.5&w=960');
-await expect('no exports',{visible:false,frame:'#10325',dl:'none',isCc:true});
-await key('c');await expect('no exports clean',{visible:false,frame:'#10325',dl:'none',isCc:false});
+await expect('no exports',{visible:false,frame:at(206.5),dl:'none',isCc:true});
+await key('c');await expect('no exports clean',{visible:false,frame:at(206.5),dl:'none',isCc:false});
+await key('End');await page.waitForFunction(()=>!audio.seeking);
+await expect('live last frame',{frame:last,paused:true});
 assert.equal(errors.length,0);
 console.log('OK');
 }finally{

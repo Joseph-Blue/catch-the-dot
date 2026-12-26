@@ -11,6 +11,19 @@ const pos=V(),toward=V(),right=V(),top=V(),up=V(0,1,0),scale=V();
 type Key=[x:number,y:number,span:number];
 type Arc=[from:Key,through:Key,to:Key];
 const turns=[229.013,232.3122,235.5656,237.1916,238.818];
+
+// The camera and the six escort planes share one bank into the side view,
+// one rise over the wings and one descent. Neighbouring legs overlap only
+// while the actors are turning, so the steady parts keep their timing.
+export function formation(t:number){
+  const side=ease(231.52,233.13,t);
+  const rise=ease(234.62,236.21,t);
+  const descend=ease(236.52,237.96,t);
+  const p=turns.slice(1).map((end,i)=>progress(turns[i],end,t));
+  const mix=(a:number,b:number,c:number,d:number)=>
+    a*(1-side)+b*(side-rise)+c*(rise-descend)+d*descend;
+  return {p,mix};
+}
 const passes:Arc[][]=[
   [
     [[.086,.563,.122],[.189,.54,.308],[.088,.312,.148]],
@@ -20,15 +33,15 @@ const passes:Arc[][]=[
   ],
   [
     [[.084,.243,.151],[.186,.782,.265],[.186,.335,.125]],
-    [[.887,.253,.149],[.846,.154,.176],[.831,.505,.245]],
+    [[.905,.537,.174],[.917,.332,.173],[.831,.505,.217]],
     [[.034,.088,.078],[.127,.316,.096],[.151,.099,.082]],
-    [[.949,.617,.092],[.8,.647,.131],[.701,.628,.095]],
+    [[.825,.129,.092],[.8,.182,.131],[.885,.105,.095]],
   ],
   [
-    [[.14,.484,.19],[.209,.252,.223],[.327,.116,.09]],
+    [[.174,.484,.19],[.209,.252,.223],[.327,.116,.09]],
     [[.819,.564,.166],[.791,.385,.254],[.679,.16,.155]],
-    [[.331,.663,.093],[.227,.64,.137],[.169,.452,.166]],
-    [[.979,.2,.161],[.873,.08,.09],[.745,-.062,.043]],
+    [[.033,.238,.083],[.031,.66,.116],[.169,.452,.166]],
+    [[.979,.2,.123],[.873,.08,.09],[.933,.231,.084]],
   ],
   [
     [[.315,.189,.115],[.193,.038,.179],[-.154,.251,.265]],
@@ -42,7 +55,6 @@ const between=(k:number,a:number,b:number,c:number)=>a*(1-k)*(1-k)+2*b*k*(1-k)+c
 export function escort(flock:T.InstancedMesh,cam:T.PerspectiveCamera,t:number):void{
   if(t<turns[0]||t>=241.6673||flock.count<140)return;
   const chase=t<turns[4];
-  const cut=t<turns[1]?0:t<turns[2]?1:t<turns[3]?2:3;
   // During the sweep to the starboard wing the camera cuts through the
   // flock. Move untrailed visitors down their view ray, behind the pilots.
   // They keep their image trajectory and their passengers move with them.
@@ -82,11 +94,11 @@ export function escort(flock:T.InstancedMesh,cam:T.PerspectiveCamera,t:number):v
   }
   flock.instanceMatrix.needsUpdate=true;
   if(!chase)return;
-  const k=progress(turns[cut],turns[cut+1],t);
-  const dt=t-turns[0],u=k*PI;
+  const {p,mix}=formation(t);
+  const dt=t-turns[0];
   function place(i:number,x:number,y:number,span:number,yaw:number,dip:number,roll:number){
     const dx=(2*x-1+projection[8])/projection[0],dy=(1-2*y+projection[9])/projection[5];
-    const physical=(i<2?.69:i<4?.47:.34)*(cut===1?.80:1);
+    const physical=(i<2?.69:i<4?.47:.34)*mix(1,.8,1,1);
     const depth=1.50*physical*projection[0]*sqrt(1+dx*dx)/span;
     pos.set(dx*depth,dy*depth,-depth);
     // Build the bank about the plane's longitudinal axis, with the upper
@@ -99,21 +111,26 @@ export function escort(flock:T.InstancedMesh,cam:T.PerspectiveCamera,t:number):v
     frame.setPosition(pos).premultiply(cam.matrixWorld);
     flock.setMatrixAt(last+i,frame);
   }
-  for(const [i,[a,b,c]] of passes[cut].entries()){
+  const bank=mix(cos(PI*p[0]),cos(PI*p[1]),cos(PI*p[2]),cos(PI*p[3]));
+  for(let i=0;i<4;i++){
     const phase=dt*1.51+i*2.17,d=i%2===0?1:-1;
-    const x=between(k,a[0],b[0],c[0]);
-    const y=between(k,a[1],b[1],c[1])+.023*sin(phase);
-    const w=between(k,a[2],b[2],c[2]);
-    const heading=cut===1?-1.06+.27*k:cut===2?-.33+.57*k:cut===3?d*.47*k:.43-.63*k;
-    const pitch=(cut===2?1.31:.80)+.16*cos(phase);
-    place(i,x,y,w,heading-.26*d*cos(u)+.1*sin(phase),pitch,.34*sin(phase+.5)+.14*d*cos(u));
+    const path=(j:number)=>{
+      const at=(k:number)=>{
+        const [a,b,c]=passes[k][i];
+        return between(p[k],a[j],b[j],c[j]);
+      };
+      return mix(at(0),at(1),at(2),at(3));
+    };
+    const heading=mix(.43-.63*p[0],-1.06+.27*p[1],-.33+.57*p[2],d*.47*p[3]);
+    const pitch=mix(.8,.8,1.31,.8)+.16*cos(phase);
+    place(i,path(0),path(1)+.023*sin(phase),path(2),heading-.26*d*bank+.1*sin(phase),pitch,.34*sin(phase+.5)+.14*d*bank);
   }
   // Two small flights skim the higher air, staggered above the near pair.
-  const side=cut===1?-1:1;
+  const side=mix(1,-1,1,1);
   const high=(j:number,x:number,y:number)=>{
     const phase=.93*dt+2.81*j;
     place(j,x,y+.014*sin(phase),.037+.012*sin(phase),.31*side,.82+.13*sin(phase),.31*cos(phase));
   };
-  high(4,cut===1?.041+.038*k:.431-.098*sin(dt*.72),cut===1?.514+.142*k:.060);
+  high(4,.431-.098*sin(dt*.72),.060);
   high(5,.59+.048*cos(dt*.77),.068);
 }

@@ -3,16 +3,16 @@ import {consoleEdges} from './props';
 import * as T from 'three';
 import type {FrameState} from '../../types';
 import {TAU,lerp,hash,clamp,ramp,frac,smooth,pop,arc,cue,out} from '../../time';
-import {group,mesh,paint,box,weld,Studio,XYZ,flat,ink,texture,dome,cylinder,ring} from '../vinyl/studio';
+import {group,mesh,paint,box,weld,Studio,XYZ,flat,ink,texture,dome,cylinder,ring,lerp3} from '../vinyl/studio';
 import {TypeCase} from './type';
 import {plain,spark} from '../../art/draw';
 const {cos,sin,PI}=Math;
 
-function badge(parent:T.Group,txt:string,bg:string,fg:string,w:number){
+function badge(parent:T.Group,bg:string,fg:string,w:number){
  const map=texture(768,c=>{
    c.fillStyle=bg;c.fillRect(0,0,1000,1000);c.scale(1,6);
    spark(c,95,83,67,fg,0,8,.38);
-   plain(c,txt,572,82,135,fg,'mono');
+   plain(c,'CODEX AGENT',571,82,116,fg,'mono');
  },128);
  const plate=group(parent);
  mesh(plate,new T.PlaneGeometry(w,w/6),new T.MeshBasicMaterial({map}),0,0,.075);
@@ -68,7 +68,7 @@ function response(s:Studio,type:TypeCase){
   box(bezel,i%5===0?s.canary:s.ivory,[cos(a)*4.78,sin(a)*4.78,-1.23],[i%5===0?.23:.1,.052,.04],.016).rotation.z=a;
  }
  weld(bezel);
- box(set,royal,[0,0,-2.28],[40,22,.5],0);
+ const finish=royal.clone(),panel=box(set,finish,[0,0,-2.28],[40,22,.5],0);
  const response=['当然可以','好问题'].map((txt,j)=>{
   const root=group(set),width=j?3.33:4.15;
   const balloon=chat(width,j?-1:1);
@@ -79,7 +79,7 @@ function response(s:Studio,type:TypeCase){
   line.root.scale.setScalar(1.69);
   return {root,line};
  });
- const logo=badge(response[0].root,'LLM AGENT',ink,'#8ef9f8',3.25);
+ const logo=badge(response[0].root,ink,'#8ef9f8',3.25);
  logo.position.set(-1.95,1.42,.15);
  const ball=dome(set,s.dotPaint,[0,0,0],.528,64);
  const cursor=box(response[0].root,cyan,[0,0,0],[.208,1.46,.19],.033);
@@ -87,11 +87,19 @@ function response(s:Studio,type:TypeCase){
   const {beat:b,t,kick}=f;
   const step=smooth(5.2,6.21,b),exit=smooth(8.09,8.65,b);
   const open=ramp(3.8,4.76,b);
+  // The two chat bubbles part to reveal the physical three-dot console.
+  // Move both camera rigs to the same axis while the red dot is airborne.
+  const reveal=smooth(7.98,8.61,b);
+  stage.position.set(-.02*reveal,.47*reveal,1.42*reveal);
+  finish.color.lerpColors(royal.color,s.ultramarine.color,smooth(8.03,8.29,b));
+  panel.position.z=-2.28-5*reveal;
+  bezel.scale.set(1+1.8*reveal,1+1.8*reveal,1);
+  beams.scale.copy(bezel.scale);
   beams.rotation.z=.84-.44*b;
   bezel.rotation.z=b*.34;
   set.rotation.z=.035*sin(2.76*b)+exit*.41;
   for(const [i,o] of burst.entries()){
-   const a=i/28*TAU+.2*b,r=lerp(4.11,7.6,frac(hash(i+12)+b*.281));
+   const a=i/28*TAU+.2*b,r=lerp(4.11,7.6,frac(hash(i+12)+b*.281))*(1+2.1*reveal);
    o.position.set(cos(a)*r,sin(a)*r*.86,-.64+sin(4*a)*.39);
    o.rotation.set(.22*sin(a),.35*cos(b+i),a*2+.73*b);
    o.scale.setScalar((.088+hash(i+263)*.534)*(.8+.35*sin(7*b+i)));
@@ -102,7 +110,7 @@ function response(s:Studio,type:TypeCase){
    const bounce=arc(appear),x=j?1.29:-1.05,y=j?-1.33:1.2;
    root.scale.setScalar(.28+.72*pop(appear)+.042*bounce);
    root.rotation.set(-.04-.16*bounce,(j?-.17:.16)*(1.4-step*.66)-.45*bounce,(j?.128:.091)+sin(3*b+j)*.032+.16*bounce);
-   root.position.set(x+(j?6:-4)*(1-pop(appear)),y-.35*bounce+.052*sin(b*4),j?.43:-.21);
+   root.position.set(x+(j?6:-4)*(1-pop(appear)),y-.35*bounce+.052*sin(b*4)+(j?-1:1)*6.7*reveal,j?.43:-.21);
    line.chars.forEach((c,i)=>{
     const on=cue(0,(j?4:0)+i),v=ramp(on-.091,on+.099,t),fall=ramp(on,on+.22,t);
     const swell=arc(fall);
@@ -120,19 +128,24 @@ function response(s:Studio,type:TypeCase){
   const hop=ramp(5.64,6.72,b),a=ramp(3.8,4.27,b),shift=ramp(7.64,8.65,b);
   ball.position.set(lerp(-1.53,3.26,smooth(0,1,a))-6.65*smooth(0,1,hop)+shift*3.58,lerp(1.2,2,a)-hop*3.55-arc(hop)*2.7+arc((b-4)/1.44)*.48+shift*1.46,.72+(1-a)*3.3+1.56*arc(hop)+exit*2.83);
   ball.scale.setScalar(1+4.52*(1-pop(a))+1.3*exit);
-  const z=lerp(7.33,9.65,step)+1.14*smooth(3.89,4.22,b)*(1-smooth(4.7,5.84,b))+.66*open-.24*kick-exit*4.42;
-  s.aim([lerp(-2.7,1.31,open)-step*.61,1.13-step*1.63,z],[-.92+step*.975,1.19-step*1.16,.105],40.5+step*1.8,.24*(1-open)+.08*sin(2.3*b)-exit*.27,.92,.36*(1-open)+.51*exit+.11*kick);
+  const z=lerp(7.33,9.65,step)+1.14*smooth(3.89,4.22,b)*(1-smooth(4.7,5.84,b))+.66*open-.24*kick;
+  s.aim(lerp3([lerp(-2.7,1.31,open)-step*.61,1.13-step*1.63,z],[0,.41,8.65],reveal),
+    lerp3([-.92+step*.975,1.19-step*1.16,.105],[0,.41,0],reveal),lerp(40.5+step*1.8,40,reveal),
+    (.24*(1-open)+.08*sin(2.3*b))*(1-reveal),.92,.36*(1-open)+.11*kick+.084*arc(reveal));
  }
  return {stage,draw}
 }
 
-// One locked-off view. The period hits one typing dot per beat and
-// compresses the cap below it, without moving the camera or the housing.
+// The camera settles before the first dot. The three hits stay locked off.
 function typing(s:Studio){
- const stage=group(s.world),body=group(stage);
+ const stage=group(s.world),tray=group(stage),housing=group(tray),body=group(housing);
  const mint=flat('#6fffe5'),night=paint('#121440',.27),lapis=paint('#1528b2',.32);
- consoleEdges(s,stage);
- box(body,s.ultramarine,[0,0,-2.33],[30,18,.42],0);
+ consoleEdges(s,housing);
+ box(housing,night,[0,5.09,-1.16],[15.8,.25,.67],.063);
+ box(housing,s.chrome,[0,5.19,-.84],[15.77,.096,.052],.024);
+ box(tray,s.ultramarine,[0,-3.69,-2.33],[30,18,.42],0);
+ box(tray,s.chrome,[0,5.28,-2.12],[30,.105,.11],.04);
+ box(tray,s.canary,[0,5.12,-2.12],[30,.071,.11],.03);
  for(const sign of [-1,1]){
   for(let j=0;j<3;j++){
    box(body,j===1?s.chrome:lapis,[sign*5.8,-.54+.23*j,-.95],[4.1,.133,.17],.056);
@@ -151,14 +164,23 @@ function typing(s:Studio){
  weld(body);
  const dots=Array.from({length:3},(_,i)=>{
   const x=(i-1)*2.18;
-  const dot=dome(stage,s.ivory,[x,-.528,.42],.641,64);
-  const light=box(stage,mint,[x,-1.516,-.197],[1.25,.077,.086],.035,3);
+  const dot=dome(housing,s.ivory,[x,-.528,.42],.641,64);
+  const light=box(housing,mint,[x,-1.516,-.197],[1.25,.077,.086],.035,3);
   return {dot,light};
  });
  const ball=dome(stage,s.dotPaint,[0,0,0],.424,64);
  const eye=new T.Vector3(0,0,8.65);
- function draw({beat:b}:FrameState){
+ function draw({beat:b,t}:FrameState){
   const enter=ramp(8.62,9,b),leave=ramp(11,11.76,b);
+  const reveal=smooth(8.12,8.9,b);
+  housing.visible=reveal>0;
+  housing.scale.set(.51+.49*reveal,.71+.29*reveal,.51+.49*reveal);
+  housing.position.y=-7.86*(1-reveal);
+  // The last dot releases the steel drawer as the ball rises off it.
+  const drop=smooth(4.76,5.04,t);
+  tray.position.y=-9.88*drop;
+  tray.rotation.z=.037*arc(drop);
+  ball.visible=b>=8.62;
   const beat=b-Math.round(b),hit=Math.exp(-beat*beat*87);
   const travel=frac(b),hop=4*travel*(1-travel);
   dots.forEach(({dot,light},i)=>{
@@ -178,7 +200,8 @@ function typing(s:Studio){
   ball.scale.y*=1-.155*hit+.074*hop*(1-down);
   ball.position.lerp(eye,approach/(eye.z-ball.position.z));
   ball.position.y-=.23*down;
-  s.aim(eye.toArray(),[0,0,0],40,0,1-.34*down,0);
+  const settle=.41*(1-smooth(8.64,8.95,b));
+  s.aim([0,settle,eye.z],[0,settle,0],40,0,(1-.34*down)*(1-drop),.25*drop);
  }
  return {stage,draw};
 }
@@ -186,9 +209,14 @@ function typing(s:Studio){
 export {response,typing};
 
 export function pistons(s:Studio,type:TypeCase){
- const stage=group(s.world),base=group(stage);
+ const stage=group(s.world);
  const vermilion=paint('#f53216',.28),wine=paint('#9e100e',.29),black=s.ebony;
- box(base,vermilion,[0,0,-2.84],[44,28,.4],0);
+ const rows=[group(stage),group(stage)];
+ const supports=rows.map((row,i)=>{
+  const base=group(row);
+  box(base,vermilion,[0,i?-7:7,-2.84],[44,14,.4],0);
+  return base;
+ });
  const wheels=Array.from({length:7},(_,i)=>{
   const r=1.8+.94*i;
   const o=group(stage,0,0,-2.49);
@@ -202,7 +230,7 @@ export function pistons(s:Studio,type:TypeCase){
  const text=type.line(stage,'当然可以好问题',s.ebony,s.brass);
  const press=text.chars.map((obj,i)=>{
   const j=i<4?0:1, x=(j?(i-5):(i-1.5))*2.71+(j?1.1:-.73),y=j?-1.59:1.27;
-  const holder=group(stage,x,y,-.23);
+  const holder=group(rows[j],x,y,-.23),base=supports[j];
   for(let u=-1;u<=1;u+=2){
    cylinder(base,s.chrome,[x+u*.73,y+j*-5.65+(1-j)*5.65,-1.41],.13,10.25,30);
    for(let k=0;k<3;k++){
@@ -224,7 +252,7 @@ export function pistons(s:Studio,type:TypeCase){
   obj.position.set(0,0,.294);obj.scale.setScalar(1.81);
   return {holder,x,y};
  });
- weld(base);
+ supports.forEach(weld);
  const ball=dome(stage,s.dotPaint,[0,0,0],.588,60);
  // Stroke heights meet the deformed sphere at each raised glyph.
  // The lower caps sit nearer the bottom edge. Seat the first one
@@ -236,7 +264,15 @@ export function pistons(s:Studio,type:TypeCase){
  function draw(f:FrameState){
   const {t,kick,beat:b}=f;
   const begin=ramp(5,5.743,t),switchRow=smooth(5.674,6.311,t),end=smooth(6.916,7.284,t);
-  wheels.forEach((o,i)=>o.rotation.z=(i%2?1:-1)*b*.421);
+  // The two rails retract in opposite directions. The outer flywheels
+  // open around the next bank of keycaps, following the ball uphill.
+  const part=smooth(6.97,7.28,t);
+  rows.forEach((row,i)=>row.position.y=(i?-1:1)*(9.3*part+2.6*part**4));
+  wheels.forEach((o,i)=>{
+   o.rotation.z=(i%2?1:-1)*b*.421;
+   const spread=1+8.7*part*part;
+   o.scale.set(spread,spread,1);
+  });
   press.forEach(({holder,x,y},i)=>{
    const u=keyContacts[i].time,on=ramp(u-.177,u+.067,t),impact=arc(ramp(u-.034,u+.265,t));
    const reach=arc(ramp(u-.114,u+.116,t)),sink=arc(ramp(u,u+.265,t));
@@ -260,7 +296,7 @@ export function pistons(s:Studio,type:TypeCase){
   ball.scale.setScalar(1+2.04*(1-start)+.139*end-match);
   const pull=out(begin);
   const target:XYZ=[-3.76+pull*3.01+.62*switchRow+slide,1.07-switchRow*1.26-dip,.175];
-  s.aim([-6.11+pull*8.21-4*switchRow+slide,3.4-4*pull+switchRow*1.59-dip,6.05+4.03*pull+.24*switchRow-.26*kick-2.27*end],target,45,.16-.32*pull+.28*switchRow-end*.45,1.04,.32*(1-pull)+.47*end);
+  s.aim([-6.11+pull*8.21-4*switchRow+slide,3.4-4*pull+switchRow*1.59-dip,6.05+4.03*pull+.24*switchRow-.26*kick-2.27*end],target,45,.16-.32*pull+.28*switchRow-end*.45,1.04*(1-part),.32*(1-pull)+.47*end);
   // Pass outside the last key, landing on the next shot's opening eyeline.
   if(t>6.916){
    s.camera.updateMatrixWorld();
@@ -271,13 +307,16 @@ export function pistons(s:Studio,type:TypeCase){
    ball.position.copy(pt.unproject(s.camera));
   }
  }
- return {stage,draw}
+ return {stage,draw,ball}
 }
 
 export function cascade(s:Studio,type:TypeCase){
  const stage=group(s.world);
  const panel=group(stage),turquoise=paint('#4cebd8',.23),navy=paint('#131352',.32);
- box(stage,navy,[0,0,-5],[44,44,.45],0);
+ const aperture=new T.RingGeometry(0,32,128);
+ mesh(stage,aperture,navy,0,0,-4.775);
+ const rim=ring(stage,s.chrome,[0,0,-4.71],1,.025,128);
+ rim.rotation.x=PI/2;
  const symbols=[s.ivory,s.ivory,s.canary,turquoise,s.lacquer,s.ultramarine].map(m=>{
   const cap=new T.Group();
   box(cap,navy,[0,0,-.06],[1.11,1.11,.41],.143);
@@ -302,7 +341,7 @@ export function cascade(s:Studio,type:TypeCase){
   });
   return {root,line}
  });
- const logo=badge(stage,'LLM AGENT','#ffdc30',ink,3.15);
+ const logo=badge(stage,'#ffdc30',ink,3.15);
  const pointer=group(stage);
  const arrow=new T.Shape();
  [[0,0],[0,-1.72],[.431,-1.34],[.773,-1.99],[1.187,-1.789],[.849,-1.16],[1.457,-1.153]].forEach(([x,y],i)=>i?arrow.lineTo(x,y):arrow.moveTo(x,y));
@@ -312,13 +351,25 @@ export function cascade(s:Studio,type:TypeCase){
  function draw(f:FrameState){
   const {t,beat:b,kick}=f;
   const swap=smooth(8.243,8.408,t),last=smooth(8.68,9.116,t),exit=smooth(9.58,9.96,t);
+  // Open the central ring onto the target. Let the keys and the metal
+  // bezel keep their own depth as the aperture passes them.
+  const openRing=smooth(9.63,9.86,t);
+  const p=aperture.attributes.position;
+  for(let i=0;i<=128;i++){
+   const a=TAU*i/128;
+   p.setXY(i,16*openRing*cos(a),16*openRing*sin(a));
+  }
+  p.needsUpdate=true;
+  rim.visible=openRing>0;
+  rim.scale.setScalar(openRing*16);
+  core.scale.set(1+2.54*openRing,1+2.54*openRing,1);
   for(const [i,g] of keys.entries()){
-   const a=TAU*i/31+.36*b*(i<31?1:-1),r=lerp(5.47,6.67,i<31?0:1)+.68*sin(i+b*2);
+   const a=TAU*i/31+.36*b*(i<31?1:-1),r=lerp(5.47,6.67,i<31?0:1)+.68*sin(i+b*2)+9*openRing;
    g.position.set(cos(a)*r,sin(a)*r*.86,-1.8+1.23*sin(a*3+b)+exit*3.3);
    g.rotation.set(1.82*b+i,.471*b+i,a);
    g.scale.setScalar(.78+.285*sin(i+b*4));
   }
-  core.rotation.set(.29*sin(b),.44*cos(.52*b),b);
+  core.rotation.set(.29*sin(b)*(1-openRing),.44*cos(.52*b)*(1-openRing),b);
   const open=ramp(7.27,7.76,t);
   logo.position.set(-2.47,1.76+.01325*sin(b*4),.238);logo.rotation.z=.076;
   logo.scale.setScalar((1-swap)*pop(open));logo.visible=swap<1;
@@ -330,10 +381,10 @@ export function cascade(s:Studio,type:TypeCase){
    root.scale.setScalar(v*(j===0?2.16:1.987));root.visible=v>.01;
    line.chars.forEach((o,i)=>{
     const cueT=cue(j===0?2:3,i+(j===2?4:0)),u=ramp(cueT-(j===1&&i===0?.041:.126),cueT+.082,t),bounce=arc(ramp(cueT-.087,cueT+.199,t));
-    const off=smooth(9.62+.037*i,9.95+.025*i,t);
-    o.visible=u>0;
+    const off=smooth(9.62+.018*i,9.79+.019*i,t);
+    o.visible=u>0&&off<1;
     o.rotation.set(-.53*(1-u)+(j===1?1:-1)*off,.92*(1-u),.08*bounce);
-    o.position.set((i-1.5)*1.067,.09*bounce+(j===1?1:-1)*off*3,(j===0?.65:.45)*(1-u)+.079*bounce+off*3);
+    o.position.set((i-1.5)*1.067,.09*bounce+(j===1?1:-1)*off*3,(j===0?.65:.45)*(1-u)+.079*bounce+off*1.6);
     o.scale.setScalar(pop(u)+.016*bounce);
    });
   });
@@ -346,6 +397,7 @@ export function cascade(s:Studio,type:TypeCase){
   ball.scale.setScalar(.87+.363*exit);
   const pull=pop(open),roll=sin(4*b)*.0225;
   s.aim([-.39+.3525*sin(b*2),.285*cos(b*1.6),6.91+2.54*pull-.36*kick+.8*last-.66*exit],[-3.29*(1-pull),.28*last+exit*.83,0],43.58,roll+.27*(1-pull)-.16*swap+.21*last,1.28,.35*(1-pull)+.4*exit);
+  s.uniforms.blur.value*=1-openRing;
   // The rolling camera used to carry the dot above the top edge.
   // Keep its arc in frame and let it pass in front of the outgoing keys.
   if((t>8.26&&t<8.8)||(t>9.42&&t<9.88)){
@@ -361,6 +413,13 @@ export function cascade(s:Studio,type:TypeCase){
    ball.position.copy(pt.unproject(s.camera)).lerp(s.camera.position,1-depth);
    ball.scale.multiplyScalar(depth);
   }
+  if(t>9.71){
+   const match=smooth(9.76,9.86,t);
+   s.camera.fov-=7.15*match;
+   s.camera.translateX(-.184*arc(smooth(9.71,9.86,t)));
+   s.camera.translateY(.195*match);
+   s.camera.updateProjectionMatrix();
+  }
  }
- return {stage,draw}
+ return {stage,draw,ball}
 }

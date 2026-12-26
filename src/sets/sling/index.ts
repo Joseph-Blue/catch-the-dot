@@ -308,7 +308,9 @@ export function createSling(renderer:T.WebGLRenderer):SetInstance{
    const t=f.beat-320;
    floor.draw({...f,beat:319.999},[0,.38,0]);
    const tilt=smooth(0,3.37,t),rise=smooth(.025,2.73,t);
-   const shoot=ramp(fire,end,t),release=smooth(unlock,fire,t);
+   // The shot carries on past the sight mark. Only the launcher stops.
+   const travel=Math.max(0,(t-fire)/(end-fire));
+   const shoot=Math.min(travel,1),release=smooth(unlock,fire,t);
    const energy=.285*smooth(2.64,3.38,t)+.31*smooth(3.69,4.37,t)+.405*smooth(4.64,5.43,t);
    lights(t,energy*(1-release));
    const bottom=lerp(-load-seat-.009,baseHeight,rise);
@@ -339,7 +341,7 @@ export function createSling(renderer:T.WebGLRenderer):SetInstance{
    const held=h+contact+r;
    const z=axle*(1-cos(a))+sin(a)*held;
    const y=Math.max(.0595+r,bottom+seat+axle*sin(a)+cos(a)*held);
-   const eased=shoot*(1+slow*(1-shoot));
+   const eased=travel*(1+slow*(1-travel));
    const shot:XYZ=t<fire?[0,y,z]:
      [0,y0+throwY*eased+(aimY-y0-throwY)*eased*eased,z0+throwZ*eased];
    ball.rotation.x=a;
@@ -368,11 +370,25 @@ export function createSling(renderer:T.WebGLRenderer):SetInstance{
      o.position.set(cos(a)*radius,bottom+1.81+(seed(i)*2.17+1.87)*bloom-2.2*bloom*bloom,sin(a)*radius);
      o.rotation.set(1.7*i+3*bloom,i+6*bloom,i*2-4*bloom);o.scale.setScalar((1-bloom*bloom)*smooth(0,.19,bloom));
    });
-   // Match the brighter table softbox on the next shot's red wipe.
-   const fill=smooth(7.44,7.95,t);
+   // Match the counter lens at beat 328. Its eye is 1.461 ball radii
+   // away at .3074 rad elevation and looks just below the ball's centre.
+   const match=smooth(7.61,8,t);
+   if(match>0){
+     const range=1.461*R+1.95*(8-t)**2;
+     const lens=lerp(pitch,.3044,match);
+     eye[1]=lerp(eye[1],shot[1]+sin(.3074)*range,match);
+     eye[2]=lerp(eye[2],shot[2]+cos(.3074)*range,match);
+     target[0]=distance*.21*match*(8-t); // Lead into the lateral dolly.
+     target[1]=eye[1]-distance*sin(lens);
+     target[2]=eye[2]-distance*cos(lens);
+   }
+   // Bring the counter's key and softbox into the lacquer together.
+   const fill=smooth(7.44,7.95,t)*(1-match);
    s.dotPaint.emissive.setRGB(.136*fill,.017*fill,.014*fill);
    spotlight(s,0,centre*.5,0,6.7);
-   s.aim(eye,target,fov,0,.83,.12+.36*shoot,shot);
+   if(match>0)s.key.position.addScaledVector(V(1,-4,2.8),match);
+   s.world.environmentIntensity=lerp(.52,.68,match);
+   s.aim(eye,target,lerp(fov,39,match),.053*match,lerp(.83,.82,match),lerp(.12+.36*shoot,.074,match),shot);
    s.draw(renderer,f);
  }
  return {draw,dispose(){s.dispose()}};

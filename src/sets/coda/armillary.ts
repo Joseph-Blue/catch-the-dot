@@ -144,16 +144,15 @@ export function orrery(s:Studio,parent:T.Group){
  }
  weld(core);
  const flash=glints(parent,9);
- return (p:number,y:number,k:number)=>{
+ return (p:number,y:number,k:number,descent:number)=>{
    const blow=smooth(range(p,11.23,12.58)),burst=smooth(range(p,15.2,17.67)),reset=smooth(range(p,21.89,24.77));
    const wide=burst-reset,fold=smooth(range(p,23.31,25.75));
    const height=y+2.57+1.14*blow+1.48*wide-2.34*fold;
    orbital.position.y=height;
    orbital.scale.setScalar(.733+blow*.17+.46*wide-.53*fold);
-   // On the cut from overhead, tilt the inner dial on its own gimbal.
-   // Keep the teeth spinning around the pilot, clear of the eyes, until
-   // the marble lifts away and the mechanism folds back into the box.
-   const open=p>=20?1-smooth(range(p,24.55,25.63)):0;
+   // Tip the gimbal with the descending camera, while the inner dial
+   // keeps spinning around the pilot at its original angular velocity.
+   const open=descent*(1-smooth(range(p,24.55,25.63)));
    const spin=.842*p,pan=1.44-1.97*smooth(range(p,20,24));
    const yaw=mix(spin,3*TAU+pan,open);
    const pitch=mix(1.03-.165*sin(p*2.53)-1.1*wide,.917-.098*sin(p*2.53),open);

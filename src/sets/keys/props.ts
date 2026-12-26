@@ -37,7 +37,7 @@ export function desk(s:Studio,parent:T.Group){
   box(base,j%2?mint:s.ivory,[-7.43,-.645,y],[1.46,.09,.182],.044);
   box(base,mint,[-2.53,-.645,y],[2.85+3.094*hash(j),.09,.182],.042);
  }
- // Threaded USB lead and ferrule visible just above the LLM indicator.
+ // Threaded USB lead and ferrule visible just above the CODEX AGENT indicator.
  const cable=paint('#263386',.27);
  tube(props,cable,[[-2.09,3.49,.55],[-2.09,4.09,.54],[-2.56,4.74,.35],[-3.67,4.97,.17],[-4.87,5.05,.16],[-5.32,5.65,.16],[-4.87,6.39,.16],[-3.42,7,.16],[-3.04,8.79,.16],[-4.07,11,.16]],.137,100,14);
  for(let i=0;i<5;i++)cylinder(props,i===0?s.chrome:s.ebony,[-2.09,3.76+i*.083,.54],.212-i*.009,.071,24);

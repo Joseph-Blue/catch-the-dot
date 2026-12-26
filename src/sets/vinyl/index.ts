@@ -1,6 +1,7 @@
 import type * as T from 'three';
 import type {FrameState} from '../../types';
 import {Studio,range} from './studio';
+import {orchestraView} from './change';
 import {makeBrass} from './brass';
 import {makeDeck} from './deck';
 import {makeDrums} from './drums';
@@ -34,6 +35,15 @@ const encore:Cut[]=[
 export function createVinyl(renderer:T.WebGLRenderer){
   const studio=new Studio(renderer);
   const sets={deck:makeDeck(studio),brass:makeBrass(studio),drums:makeDrums(studio)};
+  const rear=orchestraView(studio,renderer);
+  function orchestra(f:FrameState){
+    const drum=f.beat>47;
+    const group=drum?sets.drums:sets.brass;
+    for(const set of Object.values(sets))set.base.visible=set===group;
+    const state={...f,section:'overture'};
+    group.draw(state,drum?'crane':'fanfare',drum?range(f.beat,50,56):range(f.beat,36,44));
+    return rear.capture(state,group.dot);
+  }
   function draw(f:FrameState){
     const b=f.beat;
     const score=f.section==='overture'?overture:f.section==='scratch'?scratch:encore;
@@ -42,5 +52,5 @@ export function createVinyl(renderer:T.WebGLRenderer){
     sets[rig].draw(f,shot,range(b,start,end));
     studio.draw(renderer,f);
   }
-  return {draw,dispose:()=>studio.dispose()};
+  return {draw,orchestra,dispose(){rear.dispose();studio.dispose()}};
 }
