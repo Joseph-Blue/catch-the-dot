@@ -1,6 +1,6 @@
 # Catch the Dot
 
-《稳稳地接住你》音乐视频工程 · **v1.7.1** · [更新日志](CHANGELOG.md)
+《稳稳地接住你》音乐视频工程 · **v1.7.1** · [更新日志](CHANGELOG.md) · [代码许可](LICENSE) · [图标与第三方声明](THIRD_PARTY_NOTICES.md)
 
 [播放成片](http://localhost:7522/2178?t=0&cc=1) · [月下纸船转场](#月下纸船转场) · [镜头索引](#镜头索引) · [编辑入口](#编辑入口) · [渲染与验收](#渲染与验收) · [本地交付](#本地交付)
 
@@ -10,11 +10,20 @@
 
 ## 从工程包启动
 
-本次使用 Node.js 24、Google Chrome、FFmpeg 和 Python 3。渲染需要 WebGL2，查片的 Python 脚本用到 NumPy 和 Pillow。若系统的 Chrome 不在 `/usr/bin/google-chrome`，设置 `CHROME` 为可执行文件的完整路径。
+预览工程只需要 **Node.js 24** 和浏览器。推荐使用开启硬件加速的 Chrome，实时模式需要 WebGL2。请在解压后的工程根目录运行本地服务，直接双击 HTML 无法加载资源。
+
+**macOS 和 Linux**
 
 ```sh
-npm ci
+npm ci --include=optional
 npm run preview
+```
+
+**Windows PowerShell**
+
+```powershell
+npm.cmd ci --include=optional
+npm.cmd run preview
 ```
 
 启动后打开 [本地播放器](http://localhost:7522/2178)。播放器优先读取 `out/` 中的两支 MP4。仅解压工程包时，播放器使用实时渲染，帧率取决于显卡。已有成片时，使用 [实时模式](http://localhost:7522/2178?live&t=35) 可直接查看代码改动。
@@ -22,6 +31,18 @@ npm run preview
 `npm run preview` 默认监听本机的 `7522` 端口，兼容旧入口 `http://127.0.0.1:5173/`。指定 `PORT` 后只启用指定端口。
 
 服务运行期间，修改源码后执行 `node tools/publish.mjs`，点击网页右上角的「新版本 ↻」即可在原位置刷新。此命令更新网页与实时渲染代码，已有的 MP4 需[另行渲染](#渲染与验收)。也可用 `npm run studio` 进入 Remotion Studio。
+
+### Windows 与 macOS
+
+- **免安装依赖的播放器包**　完整解压 `catch-the-dot-player-版本号.zip` 后，只需 Node.js 24。Windows 双击 `start.cmd`，macOS 在该目录执行 `sh start.command`，也可直接运行 `node tools/serve.mjs`。包内含编译好的网页、字体与两条音轨，默认实时绘制，不含视频文件。不要单独拷贝可见文件，包内的隐藏目录也要保留。
+- **搬工程**　带上源码、`public/` 和锁文件。换系统或 CPU 架构后重新执行上面的安装命令，不要搬运 `node_modules/` 或 `.work/`。安装时保留可选依赖，esbuild 和 Remotion 会按平台选择对应的二进制文件。渲染进行中请在另一个目录做干净安装。
+- **看成片**　只需播放视频时，直接打开 MP4 即可。要在网页中切换字幕，请把[两支母版](#本地交付)放入 `out/` 并保留原文件名。要切换全部画质，再复制同批次的 `out/media/`，保留修改时间。服务会跳过早于对应母版的派生文件。
+- **试播**　先在目标机器打开播放器，试一下全屏、字幕、拖动和音轨切换。实时播放吃力时先在设置里选 720p、30 fps。片中使用的两套中文字体已随包提供。
+- **渲染**　当前锁定的 Remotion 4.0.551 提供 Windows x64、macOS arm64 和 macOS x64 的合成器。建议 Apple Silicon 使用原生 arm64 Node.js。此版本会对低于 macOS 15 的系统给出渲染兼容性警告。可先执行 `npm run frames -- 1`（PowerShell 用 `npm.cmd run frames -- 1`），检查第 1 秒的单帧及终端输出。
+- **工具**　审片与出帧脚本会查找已安装的 Chrome。若使用自定义路径，设置 `CHROME` 指向浏览器可执行文件。Python 制作流程还需要 FFmpeg、FFprobe、Python 3、NumPy 和 Pillow。PowerShell 可用 `py -3 -X utf8` 代替下文的 `python3`，并先单独设置环境变量，如 `$env:JOBS = '2'`。切换任务前用 `Remove-Item Env:JOBS` 清除本次设置。
+- **字体再制作**　只有新增字形才需要 FontTools 和 Brotli。可通过 `python3 tools/font-assets.py --sans-ttc "路径/NotoSansCJK-Black.ttc" --serif-ttc "路径/NotoSerifCJK-VF.ttc"` 指定两套原始字体集合。脚本按集合中的简体中文面提取字形。
+
+工程文本统一按 LF 检出，Windows 批处理文件单独使用 CRLF。Git 忽略 Finder、资源管理器、KDE、编辑器缓存、本地环境配置和渲染输出。请保留 `package-lock.json`、字体许可与示例配置。
 
 ## 播放和审片
 
@@ -32,7 +53,12 @@ npm run preview
 - 空格播放或暂停，方向键跳 3 秒，按住 Shift 跳 10 秒。逗号和句号按当前帧率退、进一帧，F 全屏，M 静音。右上角可以切换原始音源和增响版。鼠标点击操作后可直接使用快捷键。
 - 齿轮内可选高清或省流、1080p / 720p / 540p、60 或 30 fps。字幕和无字幕各 12 档，默认高清 1080p60。设置和字幕偏好会保留。实时渲染可调整分辨率和目标帧率。
 - 进度条下方的帧号从 0 开始，按当前播放帧率计数。右侧显示最近一秒的实测 FPS。全屏播放时，鼠标静止 0.5 秒会收起控制栏，移动鼠标即可唤回。
-- [关于 Catch the Dot](http://localhost:7522/2178/about) 收录封面、片头署名、技术参数和片中数据。展开「片中数据与出处」可以读全飞过的文件。
+- 播放器用时间和编号标记段落，进度条提示与读屏文本保持一致。编辑时仍可在 [chapters.ts](src/chapters.ts) 查看完整段名。30 fps 下会定位到该段的首个可显示帧。
+- [关于 Catch the Dot](http://localhost:7522/2178/about) 收录封面、署名、版本号、图标来源和软件许可。片中资料默认收起，观后可展开「片中数据与出处」。桌面控制栏与关于页共用 `package.json` 的版本号，当前播放参数见设置面板。
+
+### 授权与来源
+
+本项目原创代码采用 [MIT 许可证](LICENSE)。音乐、歌词、成片、封面、商标与第三方素材另有权利归属。Noto 字体子集适用 [SIL OFL 1.1](public/fonts/OFL.txt)，Remotion 适用其独立许可。分发前请查看[图标、字体与依赖声明](THIRD_PARTY_NOTICES.md)。
 
 ### 月下纸船转场
 
@@ -204,6 +230,7 @@ node tools/publish.mjs
 
 ## 本地交付
 
+- 在已安装依赖的工程中运行 `python3 tools/pack-player.py`，可重新构建网页并生成跨平台播放器 ZIP。打包使用明确的文件清单，不会带入本机安装的依赖、帧缓存和个人设置。
 - `out/稳稳地接住你 - MV.mp4` 和 `out/稳稳地接住你 - 无字幕.mp4` 是两版完整成片。独立字幕为 `out/稳稳地接住你.srt`。
 - 本次审片的 6.4 秒带声片段为 `out/稳稳地接住你 - 月下八音盒.mp4`，并排对照为 `out/稳稳地接住你 - 月下转场对照.mp4`，左侧 v1.7.0，右侧 v1.7.1。
 - 工程包保留源码、[更新日志](CHANGELOG.md)、原始音频、增响音频、字形与授权。`out/`、依赖和渲染缓存单独存放。若要从本地 Git 仓库打包当前提交，运行下列命令。

@@ -121,12 +121,30 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 #settingsInfo{margin-top:15px;padding-top:12px;border-top:1px solid #ffffff17;color:#bcbbc4;font-size:12px;font-variant-numeric:tabular-nums}
 #aboutPage{width:760px;overflow:auto;background:#1b1a20;scrollbar-width:thin}
 #aboutPage .dialog-head{padding:12px 20px;position:sticky;top:0;background:#1b1a20;z-index:1}
-#sources{border-top:1px solid #ffffff21;padding:0 22px}
-#sources summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:16px 0;color:#ffd7b8}
-#sources summary::-webkit-details-marker{display:none}
-#sources summary:after{content:"＋";font-size:18px}
-#sources[open] summary:after{content:"−"}
-#sources[open]{padding-bottom:24px}
+#aboutPage>details{border-top:1px solid #ffffff21;padding:0 22px}
+#aboutPage>details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:15px 0;color:#ffd7b8}
+#aboutPage>details>summary::-webkit-details-marker{display:none}
+#aboutPage>details>summary:after{content:"＋";font-size:18px;margin-left:auto}
+#aboutPage>details[open]>summary:after{content:"−"}
+#aboutPage>details[open]{padding-bottom:22px}
+#sources summary span{font-size:11px;color:#b5b0bc}
+#projectVersion,#playerVersion{font:12px ui-monospace,monospace;color:#ffac91;letter-spacing:0;white-space:nowrap}
+#playerVersion{color:#b9b4bf;margin-left:-6px}
+#rights{font-size:13px;line-height:1.75;color:#d1cdd7;overflow-wrap:anywhere}
+#rights>summary{font-size:14px}
+#rights a{display:inline;color:#ffae93;text-decoration:underline;text-underline-offset:3px;padding:0;white-space:normal}
+#rights a:hover{color:#ffe2cc}
+#rights dl{display:grid;grid-template-columns:max-content 1fr;gap:12px 20px}
+#rights dt{font-weight:600;color:#fff3de}
+#rights dd p+p{margin-top:5px}
+#rights details{margin-top:12px}
+#rights details summary{cursor:pointer;color:#ffb899}
+#rights pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 ui-monospace,monospace;color:#ddd8e0;background:#121116;border-radius:6px;padding:12px;margin:8px 0 0}
+@media(max-width:550px){
+ #rights dl{grid-template-columns:minmax(0,1fr);gap:4px}
+ #rights dd+dt{margin-top:9px}
+ #aboutPage>details{padding-inline:18px}
+}
 #aboutPage h2{display:flex;gap:10px;align-items:center}
 #aboutPage h2:before{content:"";width:10px;height:10px;border-radius:50%;background:#ff5841;box-shadow:inset 0 2px 1px #fff4}
 #artwork{width:100%;height:auto;aspect-ratio:16/9;display:block;object-fit:cover;background:#101016}
@@ -134,12 +152,18 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .about-body h3{margin:0 0 10px;font-size:19px;letter-spacing:.05em}
 .about-body p{color:#d5d1d3;font-size:13px;line-height:1.85}
 .about-body .tech{margin-top:12px;color:#c5bec8;font:12px/1.7 ui-monospace,"Liberation Mono",monospace}
-.about-body .address{display:flex;align-items:baseline;gap:7px;padding-top:15px;color:#ffe0be}
+.about-body .address{display:flex;gap:8px;padding-top:15px}
 .address code{font:13px ui-monospace,"Liberation Mono",monospace;color:#ff886d}
 .about-body dl{border-left:1px solid #ffffff1c;padding-left:22px}
 .about-body dt{color:#afaab5;font-size:12px;line-height:1.5}
 .about-body dd{font-size:15px;font-weight:600;line-height:1.55;color:#fff3de}
 .about-body dd+dt{margin-top:10px}
+@media(min-width:626px) and (max-height:860px){
+ #aboutPage{width:clamp(572px,calc((100dvh - 416px)*1.77778),760px)}
+ .about-body{gap:18px;padding:16px 21px 19px}
+ .about-body dd+dt{margin-top:6px}
+ #aboutPage>details>summary{padding:12px 0}
+}
 @media(max-width:1050px),(max-height:740px){
  footer{gap:5px}
  #vol{width:66px}
@@ -151,7 +175,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 }
 @media(max-width:780px),(max-height:590px){
  footer{gap:3px}
- #back,#next,#resolutionLabel{display:none}
+ #back,#next,#playerVersion{display:none}
 }
 @media(max-width:625px),(orientation:landscape) and (max-height:430px){
  #transport footer{display:grid;grid-template-columns:auto 109px minmax(0,1fr) auto auto auto auto;gap:4px 3px}
@@ -168,7 +192,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #cc{grid-column:5}
  #settings{grid-column:6}
  #full{grid-column:7}
- #resolutionLabel{display:none}
+ #playerVersion{display:none}
  #vol{display:none}
  #stamp,.length{font-size:12px}
  #aboutPage{width:440px}
@@ -187,6 +211,8 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #aboutLink{font-size:11px}
 }
 @media(max-width:380px){
+ #aboutPage .dialog-head{gap:4px;padding:9px 12px}
+ #aboutPage h2{font-size:15px;gap:6px}
  #transport footer{gap:3px 1px;padding:0 2px;grid-template-columns:auto 100px minmax(0,1fr) auto auto auto auto}
  #transport button{padding:4px}
  #chapters{padding:4px 0}
@@ -235,8 +261,8 @@ dialog h2{font-size:17px;letter-spacing:.05em}
     <button id="cc" hidden aria-label="字幕" aria-keyshortcuts="C" aria-pressed="true" title="关闭字幕 (C)">字幕<i aria-hidden="true"></i></button>
     <button id="settings" aria-label="播放设置" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></g></svg>
-      <span id="resolutionLabel"></span>
     </button>
+    <span id="playerVersion" title="Catch the Dot 版本"></span>
     <button id="full" title="全屏 (F)" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
   </footer>
 </div>
@@ -268,9 +294,9 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <div class="about-body">
     <section>
       <h3>稳稳地接住你</h3>
-      <p>小红从键盘上起跳，穿过鼓点和星轨，坐上纸船。一路选了那么多词，最后只想说两个字。</p>
-      <p class="address">我 <code>[7522]</code> 在 <code>[2178]</code></p>
-      <p class="tech">Three.js × Remotion<br>1920 × 1080 · 60 FPS · <span id="runtime">04:33</span></p>
+      <p>一颗小红球跳上键盘，把你熟悉的 AI 口头禅敲成了一首歌。</p>
+      <p class="address"><code>[7522]</code> <code>[2178]</code></p>
+      <p class="tech">Three.js × Remotion<br><span id="projectVersion"></span> · <span id="runtime"></span></p>
     </section>
     <dl>
       <dt>原作</dt><dd>十元钱钱</dd>
@@ -279,7 +305,23 @@ dialog h2{font-size:17px;letter-spacing:.05em}
       <dt>能工智人</dt><dd>约瑟Blue (Joseph Blue)</dd>
     </dl>
   </div>
-  <details id="sources"><summary>片中数据与出处</summary><div id="references"></div></details>
+  <details id="rights">
+    <summary>图标来源与软件许可</summary>
+    <dl>
+      <dt>项目代码</dt>
+      <dd>Catch the Dot 原创代码采用 <a href="https://opensource.org/license/mit" target="_blank" rel="noopener noreferrer">MIT License</a>。音乐、歌词、录音、成片、封面和第三方素材的权利归各自权利人，未随代码授权。</dd>
+      <dt>图标</dt>
+      <dd>网页站标与播放器控件由项目内的 SVG 和 CSS 绘制。片中的 OpenAI Blossom 标志取自 <a href="https://openai.com/brand/" target="_blank" rel="noopener noreferrer">OpenAI 官方品牌资源</a>，相关商标归 OpenAI 所有。本作品为独立创作。</dd>
+      <dt>画面与渲染</dt>
+      <dd><a href="https://github.com/mrdoob/three.js/blob/dev/LICENSE" target="_blank" rel="noopener noreferrer">Three.js</a> 与 <a href="https://github.com/facebook/react/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">React</a> 采用 MIT 许可。视频合成使用 <a href="https://www.remotion.dev/docs/license" target="_blank" rel="noopener noreferrer">Remotion</a>，适用独立的 Remotion License。</dd>
+      <dt>字体</dt>
+      <dd><a href="https://github.com/notofonts/noto-cjk" target="_blank" rel="noopener noreferrer">Noto Sans CJK SC 与 Noto Serif CJK SC</a> 字体子集及字形数据采用 SIL Open Font License 1.1。</dd>
+      <dt>技术参考</dt>
+      <dd><a href="https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py" target="_blank" rel="noopener noreferrer">OpenAI o200k_base 词表</a> · <a href="https://github.com/ggml-org/llama.cpp/blob/master/src/llama-sampler.cpp" target="_blank" rel="noopener noreferrer">llama.cpp 采样算法</a> · <a href="https://github.com/mexicat/pdoom-video" target="_blank" rel="noopener noreferrer">P(doom) 动画</a></dd>
+    </dl>
+    <details><summary>查看项目与网页组件许可全文</summary><pre id="licenseText" lang="en"></pre></details>
+  </details>
+  <details id="sources"><summary>片中数据与出处 <span>建议观后展开</span></summary><div id="references"></div></details>
 </dialog>
 </main>
 <script type="module" src="/live.js"></script>

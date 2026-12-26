@@ -1,7 +1,76 @@
-node_modules/
-.work/
+# Rendered movies, frame caches, previews and local production notes
 out/
+.work/
 .remotion/
-.DS_Store
+/HANDOFF.md
 
+# Node.js, Vite and build tools
+node_modules/
+.vite/
+.cache/
+.parcel-cache/
+/dist/
+/build/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.eslintcache
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Machine-specific configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.*.example
+!.env.*.sample
+*.local.json
+
+# Python tooling
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Editor state, swap files and local backups
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+*.orig
+*.rej
+
+# Finder, AppleDouble, Explorer and KDE
+.DS_Store
+.ds_store
+.DSStore
+.dsstore
+.AppleDouble/
+.LSOverride
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+__MACOSX/
+Icon[[:cntrl:]]
+[Tt]humbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+.directory

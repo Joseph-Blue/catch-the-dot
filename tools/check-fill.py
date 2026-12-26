@@ -7,8 +7,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'src' / 'data'
-FPS = json.loads((DATA / 'film.json').read_text())['fps']
-beats = json.loads((DATA / 'beat.json').read_text())['beats']
+FPS = json.loads((DATA / 'film.json').read_text(encoding='utf-8'))['fps']
+beats = json.loads((DATA / 'beat.json').read_text(encoding='utf-8'))['beats']
 # Mid-band attacks measured from the original 48 kHz master. The last
 # two are under the vocal. The kick track alone misses this fill.
 onsets = np.array([188.4348, 188.6378, 188.8420, 189.0447, 189.2474, 189.4535, 189.6553])

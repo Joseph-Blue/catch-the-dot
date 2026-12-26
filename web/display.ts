@@ -32,7 +32,6 @@ export function displayChoices(isFilm:boolean,files:string[],paired:boolean,chan
     const size=liveWidth?Math.round(liveWidth*9/16):height;
     const status=(isFilm?(quality==='high'?'高清':'省流'):'实时渲染')+' · '+(liveWidth||height*16/9)+' × '+size+' · '+rate+' FPS';
     $('qualityRow').hidden=!isFilm;
-    $('resolutionLabel').textContent=size+'p';
     $('settingsInfo').textContent=status;
     $('settings').title=status;
     $('frames').title='当前帧 · '+rate+' fps · 逗号 / 句号逐帧查看';

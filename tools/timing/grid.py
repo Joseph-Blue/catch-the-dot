@@ -64,5 +64,5 @@ data = {
     'bars': beats[::4],
 }
 DEST.parent.mkdir(parents=True, exist_ok=True)
-DEST.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+DEST.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print(f"{len(beats)} beats, mean {data['bpm']} BPM. First beat at {beats[0]} s.")

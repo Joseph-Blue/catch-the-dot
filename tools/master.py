@@ -7,7 +7,7 @@ ID=Clean node tools/take.mjs 0-16380
 python3 tools/master.py encode --clean [startFrame ...]
 python3 tools/master.py mux --clean
 """
-import argparse, concurrent.futures as cf, subprocess, tempfile
+import argparse, concurrent.futures as cf, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from fractions import Fraction
 from json import loads
@@ -17,11 +17,11 @@ from time import monotonic
 ROOT=Path(__file__).resolve().parents[1]
 WORK=ROOT/'.work'
 data=ROOT/'src/data'
-film=loads((data/'film.json').read_text())
+film=loads((data/'film.json').read_text(encoding='utf-8'))
 fps=film['fps']
 timescale=fps*1000
-duration=loads((data/'features.json').read_text())['duration']
-beats=loads((data/'beat.json').read_text())['beats']
+duration=loads((data/'features.json').read_text(encoding='utf-8'))['duration']
+beats=loads((data/'beat.json').read_text(encoding='utf-8'))['beats']
 # Cut on the first frame of each cue. The boat catch and return flight
 # have their own time marks between beats in sets/afterglow.
 cues=[beats[i] for i in (36,68,100,120,161,204,232,280,328,360,400,440,496)]
@@ -31,6 +31,22 @@ parts=dict(zip(CUTS,CUTS[1:]))
 frames=WORK/'master'
 segments=WORK/'segments'
 review=WORK/'review.mp4'
+
+def stage_frame(src, dst):
+    """Expose a frame for reading only in a fresh, bounded image2 sequence."""
+    if sys.platform != 'win32':
+        dst.symlink_to(src)
+        return
+    # Removing a read-only hard link on Windows could change the source's
+    # read-only flag. Use a writable private copy for those and across volumes.
+    if os.access(src, os.W_OK):
+        try:
+            os.link(src, dst)
+            return
+        except OSError:
+            pass
+    with src.open('rb') as source, dst.open('xb') as target:
+        shutil.copyfileobj(source, target)
 
 def validate(path, count):
     meta=loads(subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_streams','-of','json',path]))['streams'][0]
@@ -52,7 +68,7 @@ def encode(first):
         for j in range(count):
             src=frames/f'element-{first+j:05}.jpeg'
             if not src.is_file():raise FileNotFoundError(src)
-            (root/f'{j:05}.jpeg').symlink_to(src)
+            stage_frame(src,root/f'{j:05}.jpeg')
         output=root/'segment.mp4'
         vf='scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_inp+full_chroma_int,format=yuv420p'
         subprocess.run(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-xerror','-threads','2','-framerate',str(fps),
@@ -76,17 +92,21 @@ def mux():
         validate(segments/f'{first}.mp4',last-first)
         seconds,us=divmod(micros(last)-micros(first),1_000_000)
         lines.extend([f'file {first}.mp4',f'duration {seconds}.{us:06d}'])
-    file.write_text('\n'.join(lines)+'\n')
+    # Keep drive letters and directory names out of ffconcat's URL parser.
+    # The manifest contains relative numeric names, no BOM and LF endings.
+    file.write_bytes(('\n'.join(lines)+'\n').encode('utf-8'))
     output=review
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','warning','-nostdin','-y','-xerror',
-        '-f','concat','-safe','1','-i',file,'-i',ROOT/'public/audio/master.m4a','-map','0:v:0','-map','1:a:0',
+        '-f','concat','-safe','1','-i',file.name,'-i',ROOT/'public/audio/master.m4a','-map','0:v:0','-map','1:a:0',
         '-c','copy','-metadata','title=稳稳地接住你','-metadata:s:a:0','language=zho',
         '-video_track_timescale',str(timescale),'-movie_timescale',str(timescale),
-        '-movflags','+faststart',output],check=True)
+        '-movflags','+faststart',output],cwd=segments,check=True)
     validate(output,CUTS[-1])
     print(output)
 
 if __name__=='__main__':
+    if sys.platform=='win32':
+        sys.stdout.reconfigure(encoding='utf-8')
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('action',choices=['encode','mux'])
     p.add_argument('cuts',nargs='*',type=int)

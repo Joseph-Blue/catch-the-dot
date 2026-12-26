@@ -3,6 +3,7 @@ import {build} from 'esbuild';
 import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import puppeteer from 'puppeteer-core';
+import {browserExecutable,gpuArgs} from '../chrome.mjs';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('../..',import.meta.url)));
 const w=+(process.env.W||3840);
@@ -12,8 +13,7 @@ const file=process.env.POSTER_OUT||(sample?'.work/poster/sample.jpg':'out/稳稳
 await mkdir(dirname(file),{recursive:true});
 const {outputFiles}=await build({entryPoints:['tools/poster/shot.ts'],bundle:true,write:false,format:'iife',target:'chrome120',
   define:{FONT:JSON.stringify((await readFile('public/fonts/Block.woff2')).toString('base64'))}});
-const browser=await puppeteer.launch({executablePath:process.env.CHROME??'/usr/bin/google-chrome',headless:true,
- args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=gl','--ignore-gpu-blocklist','--enable-gpu']});
+const browser=await puppeteer.launch({executablePath:browserExecutable,headless:true,args:gpuArgs});
 try{
  const tab=await browser.newPage();
  const errors=[];

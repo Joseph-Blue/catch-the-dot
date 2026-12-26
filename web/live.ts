@@ -6,6 +6,9 @@ import {chapters, getChapter} from '../src/chapters';
 import {edition, createFilm} from '../src/engine';
 import {AUDIO_DURATION, clamp, DURATION, FPS, FRAMES} from '../src/time';
 import {wave} from '../src/data/features.json';
+import {version} from '../package.json';
+
+declare const __WEB_NOTICES__:string;
 
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const player = $('player'), screen = $('screen'), stage = $<HTMLCanvasElement>('stage');
@@ -55,9 +58,14 @@ const icon = (button:HTMLElement,path:string,label:string) => {
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   button.setAttribute('aria-label',label);
 };
-for(const [time,title] of chapters) select.add(new Option(clock(time)+'  '+title,String(time)));
+// The editor keeps the song titles. Public navigation only gives time and
+// position, including when scrubbing ahead with captions turned off.
+const chapterLabel=(index:number)=>'第 '+String(index+1).padStart(2,'0')+' 段';
+chapters.forEach(([time],i)=>select.add(new Option(clock(time)+'  '+chapterLabel(i),String(time))));
+$('playerVersion').textContent=$('projectVersion').textContent='v'+version;
+$('licenseText').textContent=__WEB_NOTICES__;
 $('length').textContent = '/ '+clock(DURATION);
-$('runtime').textContent=clock(DURATION);
+$('runtime').textContent=FPS+' FPS · '+clock(DURATION);
 stage.hidden = isFilm;
 movie.hidden = !isFilm;
 const meter=frameMeter(movie,$('fps'));
@@ -96,7 +104,7 @@ function drawProgress(t:number) {
   ctx.fillStyle = '#fff3dd';
   ctx.fillRect(Math.min(w-2*dpr,t/DURATION*w),0,dpr*1.7,h);
   progress.setAttribute('aria-valuenow',String(Math.round(t/DURATION*100)));
-  progress.setAttribute('aria-valuetext',clock(t)+' '+chapters[getChapter(t)][1]);
+  progress.setAttribute('aria-valuetext',clock(t)+' '+chapterLabel(getChapter(t)));
 }
 function draw(t=position(), force=false) {
   // A 30 fps stream holds each even-numbered 60 fps frame for two ticks.
@@ -373,7 +381,7 @@ if(isFilm) {
     const path=movie.getAttribute('src')??'';
     if(path.startsWith('/media/')) {
       display.fallback(path);
-      notice('已切回 1080p 原片',2200);
+      notice('已切回高清原片',2200);
     }
     else if(!captions && hasClean) {hasClean=false;void showVersion()}
     else reload(true);
@@ -388,9 +396,15 @@ mix.onclick=()=>{original=!original;setTrack()};
 vol.oninput=()=>{muted=false;volume=+vol.value;saved('mv-volume',volume);applySound()};
 sound.onclick=toggleMute;
 play.onclick=toggle;
-select.onchange=()=>{seek(+select.value);if(picking) select.blur()};
-$('back').onclick=()=>seek(chapters[getChapter(position()-1.4)][0]);
-$('next').onclick=()=>seek(chapters[Math.min(chapters.length-1,getChapter(frameAt(position())/FPS)+1)][0]);
+// At 30 fps an odd master frame still displays the preceding sample.
+// Go to the first displayed frame inside the requested chapter.
+function seekChapter(index:number) {
+  const start=frameAt(chapters[index][0]);
+  seek(Math.ceil(start/step())*step()/FPS);
+}
+select.onchange=()=>{seekChapter(select.selectedIndex);if(picking) select.blur()};
+$('back').onclick=()=>seekChapter(getChapter(position()-1.4));
+$('next').onclick=()=>seekChapter(Math.min(chapters.length-1,lastChapter+1));
 
 let idleTimer=0, clickTimer=0, picking=false, volumeDrag:number|null=null;
 const panelOpen=()=>player.classList.contains('panel-open') || !!document.querySelector('dialog[open]');
@@ -471,9 +485,9 @@ let dragId:number | null=null, continuePlaying=false, scrubFrame=0;
 function point(e:PointerEvent) {
   const rect=progress.getBoundingClientRect();
   const x=clamp(e.clientX-rect.left,0,rect.width);
-  const f=frameAt(x/rect.width*DURATION);
+  const f=Math.floor(frameAt(x/rect.width*DURATION)/step())*step();
   tip.hidden=false;
-  tip.textContent=clock(f/FPS)+'  '+frameLabel(f)+'  ·  '+chapters[getChapter(f/FPS)][1];
+  tip.textContent=clock(f/FPS)+'  '+frameLabel(f)+'  ·  '+chapterLabel(getChapter(f/FPS));
   tip.style.left=clamp(x-tip.offsetWidth/2,0,rect.width-tip.offsetWidth)+'px';
   return f/FPS;
 }
@@ -550,6 +564,10 @@ if(params.has('t')) {
   params.delete('t');
   history.replaceState(null,'',location.pathname+(params.size?'?'+params:''));
 }
-buildSources($('references'));
+const sources=$<HTMLDetailsElement>('sources');
+sources.addEventListener('toggle',()=>{
+  if(sources.open) buildSources($('references'));
+  else $('references').replaceChildren();
+});
 bindPanels(isPlaying,pause,resume);
 (window as any).film = film ?? null;

@@ -4,8 +4,8 @@ import re
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[2] / 'src/data'
-lines = json.loads((DATA / 'lyrics.json').read_text())
-score = json.loads((DATA / 'beat.json').read_text())
+lines = json.loads((DATA / 'lyrics.json').read_text(encoding='utf-8'))
+score = json.loads((DATA / 'beat.json').read_text(encoding='utf-8'))
 beats = score['beats']
 bars = score['bars']
 assert bars == beats[::4] and score['offset'] == beats[0]

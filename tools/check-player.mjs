@@ -1,8 +1,10 @@
 import {build} from 'esbuild';
+import {webBuildOptions} from './web-build.mjs';
 import puppeteer from 'puppeteer-core';
+import {browserExecutable,gpuArgs} from './chrome.mjs';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
-import {mkdir,copyFile,symlink,unlink} from 'node:fs/promises';
+import {constants,existsSync} from 'node:fs';
+import {chmod,copyFile,cp,link,mkdir,mkdtemp,realpath,rm,stat,symlink,unlink} from 'node:fs/promises';
 import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import path from 'node:path';
@@ -19,11 +21,11 @@ const at=(s,step=0)=>label(Math.floor(s*fps)+step);
 const last=label(frames-1);
 const filmBadge=`成片 · ${fps} FPS`;
 
-// Smoke test both local MP4s and the real-time fallback. Only the links in
-// this temporary server are removed when simulating a missing export.
+// Smoke test both local MP4s and the real-time fallback. Never reuse a
+// previous run's output directory when simulating a missing export.
 process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 const own=path.resolve('.work/player-test')+'/';
-const dir=own+'isolated',base=path.resolve('.');
+const base=path.resolve('.');
 const port=Number(process.env.CC_PORT||15964);
 const url='http://127.0.0.1:'+port;
 const normal='稳稳地接住你 - MV.mp4',clean='稳稳地接住你 - 无字幕.mp4';
@@ -40,16 +42,32 @@ for(const file of [path.resolve('out/'+normal),cleanSrc]){
   assert.ok(Math.abs(Number(audio[0].duration)-features.duration)<=.001,file+' mastered audio duration');
   assert.ok([stream,format].every(s=>Math.abs(Number(s.duration)-duration)<=.001),file+' extended picture duration');
 }
-const link=async(file,to)=>{await unlink(to).catch(err=>{if(err.code!=='ENOENT')throw err});await symlink(file,to)};
+async function stageMovie(file,to){
+ if(process.platform!=='win32')return symlink(file,to);
+ // Hard links need no developer privileges. Only read and unlink them:
+ // Windows cleanup of a read-only hard link could change the source mode.
+ const source=await realpath(file);
+ if((await stat(source)).mode&0o200){
+  try{return await link(source,to)}
+  catch(err){if(err.code==='EEXIST')throw err}
+ }
+ // Different volumes and filesystems without hard links need a private copy.
+ await copyFile(source,to,constants.COPYFILE_EXCL);
+ await chmod(to,0o600);
+}
+await mkdir(own,{recursive:true});
+const dir=await mkdtemp(own+'isolated-');
+let browser,server;
+try{
 for(const d of ['tools','web','out','.work/live'])await mkdir(dir+'/'+d,{recursive:true});
 for(const p of ['web/index.html','tools/serve.mjs'])await copyFile(p,dir+'/'+p);
-await link(base+'/public',dir+'/public');
-await link(base+'/out/'+normal,dir+'/out/'+normal);
-await link(cleanSrc,dir+'/out/'+clean);
-await build({entryPoints:['web/live.ts'],bundle:true,format:'esm',target:'chrome120',outfile:dir+'/.work/live/live.js',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
-const server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','inherit'],env:{...process.env,PORT:String(port)},cwd:dir});
-let browser;
-try{
+if(process.platform==='win32'){
+ await cp(base+'/public',dir+'/public',{recursive:true,dereference:true,force:false,errorOnExist:true});
+}else await symlink(base+'/public',dir+'/public','dir');
+await stageMovie(base+'/out/'+normal,dir+'/out/'+normal);
+await stageMovie(cleanSrc,dir+'/out/'+clean);
+await build({...webBuildOptions,entryPoints:['web/live.ts'],outfile:dir+'/.work/live/live.js'});
+server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','inherit'],env:{...process.env,PORT:String(port)},cwd:dir});
 await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('test server stopped')})]);
 const index=await (await fetch(url+'/')).text();
 for(const path of ['/2178','/2178/?t=4&cc=1']){
@@ -63,7 +81,7 @@ assert.ok(status.clean&&status.film);
 const range=await fetch(url+'/clean.mp4',{headers:{Range:'bytes=2051-3051'}});
 assert.equal(range.status,206);assert.equal((await range.arrayBuffer()).byteLength,1001);
 console.log('HTTP',status);
-browser=await puppeteer.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=gl','--ignore-gpu-blocklist','--enable-gpu','--disable-background-timer-throttling']});
+browser=await puppeteer.launch({executablePath:browserExecutable,headless:true,args:[...gpuArgs,'--disable-background-timer-throttling']});
 const page=await browser.newPage();
 page.setDefaultTimeout(30000);
 const errors=[];
@@ -190,9 +208,9 @@ assert.ok((await page.$eval('#frames',e=>e.title)).includes(fps+' fps'));
 await click('next');await expect('brass start',{frame:label(Math.ceil(score.beats[36]*fps))});
 await click('next');await expect('title start',{frame:label(Math.ceil(score.beats[56]*fps))});
 await click('back');await expect('previous chapter',{frame:label(Math.ceil(score.beats[36]*fps))});
-const roll=await page.evaluate(()=>Array.from(chapters.options).find(o=>o.text.includes('七连击'))?.value);
-assert.ok(roll);
-await page.select('#chapters',roll);
+assert.deepEqual(await page.$$eval('#chapters option',items=>items.map(o=>o.text.trim().replace(/^\d\d:\d\d\s+/,''))),
+  chapterTimes.map((_,i)=>'第 '+String(i+1).padStart(2,'0')+' 段'));
+await page.select('#chapters',String(chapterTimes[22]));
 await expect('seven strokes lead-in',{frame:label(Math.ceil(score.beats[459]*fps))});
 await page.select('#chapters',String(chapterTimes.at(-1)));
 await expect('last chapter',{frame:label(Math.ceil(score.beats[652]*fps))});
@@ -249,6 +267,8 @@ await playOut('live silent tail','cc=1&live&w=960',{visible:false,isCc:true});
 assert.equal(errors.length,0);
 console.log('OK');
 }finally{
-if(browser)await browser.close();
-server.kill();
+ try{await browser?.close()}finally{
+  server?.kill();
+  await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+ }
 }

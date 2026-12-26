@@ -1,0 +1,14 @@
+# Keep scripts runnable after a Windows checkout and a round trip to macOS/Linux.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.woff2 binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mp3 binary
+*.m4a binary
+*.mp4 binary
+*.zip binary

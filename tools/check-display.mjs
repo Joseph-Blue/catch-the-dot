@@ -2,15 +2,16 @@
 import assert from 'node:assert/strict';
 import {setTimeout as sleep} from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import {browserExecutable,gpuArgs} from './chrome.mjs';
 import {mkdir} from 'node:fs/promises';
+import project from '../package.json' with {type:'json'};
 
 const base=process.env.PLAYER_URL || 'http://localhost:7522/2178';
 const dir='.work/player-test/display';
 await mkdir(dir,{recursive:true});
 const chrome=await puppeteer.launch({
-  executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,
-  args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=gl','--ignore-gpu-blocklist',
-    '--enable-gpu','--autoplay-policy=no-user-gesture-required'],
+  executablePath:browserExecutable,headless:true,
+  args:[...gpuArgs,'--autoplay-policy=no-user-gesture-required'],
 });
 const errors=[];
 const near=(actual,desired,delta=.018)=>assert.ok(Math.abs(actual-desired)<delta,actual+' vs '+desired);
@@ -54,6 +55,10 @@ try {
   assert.equal(await p.evaluate(async()=>(await (await fetch('/status')).json()).media.length),22);
   const t=await at(); near(t,110.8);
   assert.equal(await readFrame(),'#06648');
+  const bar=await p.$eval('#progress',el=>el.getBoundingClientRect().toJSON());
+  await p.mouse.move(bar.x+bar.width*.88,bar.y+bar.height/2);
+  assert.match(await p.$eval('#tip',el=>el.innerText),/第 \d{2} 段$/);
+  assert.match(await p.$eval('#progress',el=>el.getAttribute('aria-valuetext')),/^\d\d:\d\d 第 \d{2} 段$/);
   assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('h1')).userSelect),'none');
   await click('#settings');
   await image('settings');
@@ -65,6 +70,7 @@ try {
   assert.deepEqual(await p.evaluate(()=>[movie.videoHeight,movie.paused,settingsInfo.textContent]),[720,true,'省流 · 1280 × 720 · 30 FPS']);
   near(await at(),t);
   assert.equal(await readFrame(),'#03324');
+  assert.equal(await p.$eval('#playerVersion',el=>el.textContent),'v'+project.version);
   await key('Period'); await ready(); near(await at(),t+1/30);
   assert.equal(await readFrame(),'#03325');
   await key('Comma'); await ready();
@@ -74,6 +80,14 @@ try {
   await p.reload({waitUntil:'domcontentloaded'});
   await ready('/media/clean-720-30-lite.mp4');
   near(await at(),t);
+  // A beat on an odd master frame must land inside the chosen 30 fps chapter.
+  const mark=await p.$eval('#chapters',el=>Array.from(el.options).find(o=>Math.round(+o.value*60)%2===1).value);
+  await p.select('#chapters',mark);
+  await ready();
+  const frame=Math.ceil(Math.round(+mark*60)/2);
+  assert.equal(Math.floor(30*await at()),frame);
+  assert.equal(await readFrame(),'#'+String(frame).padStart(5,'0'));
+  assert.equal(await p.$eval('#chapters',el=>el.value),mark);
   await key('Space'); await meter(30);
   await click('#mix');
   await p.waitForFunction(()=>!audio.paused && movie.muted && !audio.muted && Math.abs(audio.currentTime-movie.currentTime)<.13);
@@ -99,9 +113,24 @@ try {
   await click('#settingsPanel .close'); await key('f'); await full(false);
   await click('#aboutLink');
   await p.waitForFunction(()=>aboutPage.open && movie.paused && artwork.naturalWidth>0 && location.pathname==='/2178/about');
+  assert.equal(await p.$eval('#projectVersion',el=>el.textContent),'v'+project.version);
+  assert.ok(await p.$('#aboutPage .tech #projectVersion'));
+  assert.doesNotMatch(await p.$eval('#aboutPage',el=>el.innerText),/1920|1080p|我在/);
+  assert.equal(await p.$('#resolutionLabel'),null);
+  assert.equal(await p.$eval('#aboutPage .address',el=>el.textContent),'[7522] [2178]');
+  assert.equal(await p.evaluate(()=>document.querySelectorAll('#aboutPage details[open]').length+references.childElementCount),0);
   await image('about');
+  await click('#rights>summary');
+  await p.waitForFunction(()=>document.getElementById('rights').open);
+  assert.ok(await p.$('#rights a[href="https://openai.com/brand/"]'));
+  await p.evaluate(()=>aboutPage.scrollTop=aboutPage.scrollHeight);
+  await image('licenses');
+  await click('#rights details summary');
+  const notices=await p.$eval('#licenseText',el=>el.textContent);
+  for(const label of ['MIT License','three.js authors','Mapbox','Paper.js','SIL Open Font License'])assert.ok(notices.includes(label),label);
+  await click('#rights>summary');
   await click('#sources summary');
-  await p.waitForFunction(()=>sources.open);
+  await p.waitForFunction(()=>sources.open && references.childElementCount>0);
   assert.equal(await p.evaluate(()=>references.innerText.includes('Claude Opus 5.6 Max')),true);
   assert.deepEqual(await p.evaluate(()=>[
     references.querySelectorAll('article polyline').length,references.querySelectorAll('article dd').length,
@@ -114,6 +143,7 @@ try {
   await p.waitForFunction(()=>!aboutPage.open && !movie.paused);
   await p.goForward();
   await p.waitForFunction(()=>aboutPage.open && movie.paused);
+  assert.equal(await p.evaluate(()=>document.querySelectorAll('#aboutPage details[open]').length),0);
   await p.mouse.click(4,4);
   await p.waitForFunction(()=>!aboutPage.open && !movie.paused);
   await key('Space');
@@ -132,6 +162,16 @@ try {
         rect('full').right<=innerWidth && document.documentElement.scrollWidth<=innerWidth;
     });
     assert.ok(ok,'layout '+width+' × '+height);
+    if(width===320 || width===390){
+      await click('#aboutLink');
+      await p.waitForFunction(()=>aboutPage.open);
+      await image('about-'+width);
+      await click('#rights>summary');
+      await click('#rights details summary');
+      assert.ok(await p.evaluate(()=>aboutPage.scrollWidth<=aboutPage.clientWidth && !document.getElementById('sources').open),'about layout '+width);
+      await key('Escape');
+      await p.waitForFunction(()=>!aboutPage.open);
+    }
     if(width===390){await click('#settings');await image('phone');await key('Escape')}
   }
   await p.setViewport({width:1200,height:760});

@@ -43,6 +43,10 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   document.addEventListener('fullscreenchange',place);
 
   function show(dialog:HTMLDialogElement) {
+    if(dialog===about) {
+      // Returning via browser history must not expose a previously opened sheet.
+      for(const section of about.querySelectorAll('details')) section.open=false;
+    }
     // Opening by pointer should not highlight the close button. The next
     // Tab reaches it normally, and keyboard openers keep native focus order.
     const opener=dialog===about ? aboutLink : settings;

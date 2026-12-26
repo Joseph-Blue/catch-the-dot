@@ -2,6 +2,7 @@
   "name": "catch-the-dot",
   "version": "1.7.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "studio": "remotion studio src/index.ts",

@@ -20,13 +20,18 @@ import tempfile
 
 import numpy as np
 
+if __package__:
+    from .master import stage_frame
+else:
+    from master import stage_frame
+
 ROOT = Path(__file__).resolve().parents[1]
-FILM = json.loads((ROOT / 'src/data/film.json').read_text())
+FILM = json.loads((ROOT / 'src/data/film.json').read_text(encoding='utf-8'))
 FPS = FILM['fps']
 W, H = 96, 54
-AUDIO_SECONDS = json.loads((ROOT / 'src/data/features.json').read_text())['duration']
+AUDIO_SECONDS = json.loads((ROOT / 'src/data/features.json').read_text(encoding='utf-8'))['duration']
 TOTAL = round(FPS * AUDIO_SECONDS) + FILM['tailFrames']
-BEATS = json.loads((ROOT / 'src/data/beat.json').read_text())['beats']
+BEATS = json.loads((ROOT / 'src/data/beat.json').read_text(encoding='utf-8'))['beats']
 SIGNOFF, LOCK = (ceil(BEATS[b] * FPS) for b in (658, 660))
 FADE_START, FADE_END = round(271.10 * FPS), round(272.80 * FPS)
 BACKGROUND = np.ones((H, W), dtype=bool)
@@ -50,14 +55,18 @@ def measurements(path, first, expected):
     # image2 reads ahead even with -frames:v. Bound partial takes to their own
     # directory when later takes exist after a gap in the render queue.
     if path.is_dir() and expected:
-        with tempfile.TemporaryDirectory() as links:
+        # Keep Windows staging on the project's volume when possible so
+        # a full sequence need not be copied to another drive's %TEMP%.
+        work = ROOT / '.work'
+        staging = work if sys.platform == 'win32' and work.is_dir() else None
+        with tempfile.TemporaryDirectory(dir=staging) as links:
             base=Path(links)
             for frame in range(first,first+expected):
                 file=next((f for ext in ('jpeg','jpg','png')
                            if (f:=path/f'element-{frame:05d}.{ext}').is_file()),None)
                 if file is None:
                     raise ValueError(f'Missing frame {frame} in {path}')
-                (base/file.name).symlink_to(file.resolve())
+                stage_frame(file.resolve(), base / file.name)
             return decode_samples(base,first,expected)
     return decode_samples(path,first,expected)
 
@@ -290,7 +299,8 @@ def main():
     args = parser.parse_args()
     if args.start_frame < 0 or (args.final and (args.start_frame or args.expect not in (None, TOTAL))):
         parser.error('Bad segment range or incompatible --final options')
-    if args.report and args.report.resolve() == args.video.resolve():
+    if args.report and (args.report.resolve() == args.video.resolve() or
+                        (args.report.exists() and args.report.samefile(args.video))):
         parser.error('Report and video must be different files')
     expected = TOTAL if args.final else args.expect
     if args.video.is_dir():
@@ -328,11 +338,13 @@ def main():
         print('ERROR', err, file=sys.stderr)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n')
+        args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     return int(bool(errors or (args.strict and events)))
 
 
 if __name__ == '__main__':
+    if sys.platform == 'win32':
+        sys.stdout.reconfigure(encoding='utf-8')
     try:
         sys.exit(main())
     except (ValueError, OSError, sp.CalledProcessError) as exc:

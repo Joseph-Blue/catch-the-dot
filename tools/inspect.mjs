@@ -1,11 +1,12 @@
 import puppeteer from 'puppeteer-core';
+import {browserExecutable,gpuArgs} from './chrome.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 const width=+(process.env.W||1280);
 const dir=process.env.DIR||'.work/stills';
 const port=process.env.PORT||7522;
 const format=process.env.FORMAT||'jpg';
-const browser=await puppeteer.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',headless:true,args:['--disable-dev-shm-usage','--use-gl=angle','--use-angle=gl','--ignore-gpu-blocklist','--enable-gpu','--disable-gpu-vsync','--disable-frame-rate-limit','--disable-background-timer-throttling']});
+const browser=await puppeteer.launch({executablePath:browserExecutable,headless:true,args:[...gpuArgs,'--disable-gpu-vsync','--disable-frame-rate-limit','--disable-background-timer-throttling']});
 try{
  fs.mkdirSync(dir,{recursive:true});
  const page=await browser.newPage();
