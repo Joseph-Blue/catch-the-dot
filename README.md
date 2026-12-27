@@ -1,7 +1,3 @@
-**[▶ 在线播放《稳稳地接住你》](https://joseph-blue.github.io/catch-the-dot/)** · [YouTube](https://www.youtube.com/watch?v=882R1y71Ndg) · [哔哩哔哩](https://www.bilibili.com/video/BV1BoSVzLEcQ/) · [关于短片](https://joseph-blue.github.io/catch-the-dot/#about)
-
-网页版由浏览器实时绘制，需要 WebGL2。想直接看成片，可以点上方的视频链接。
-
 # 稳稳地接住你 · Catch the Dot
 
 [![代码许可 MIT](https://img.shields.io/badge/license-MIT-27966b)](LICENSE)
@@ -14,6 +10,15 @@
 它叫小红。等一条回复的工夫，它已经踩过键盘，跳上唱片，钻进了铜管。
 
 ![《稳稳地接住你》音乐短片封面](public/cover.webp)
+
+<p align="center">
+  <a href="https://joseph-blue.github.io/catch-the-dot/"><img src="docs/icons/play.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;<strong>在线播放</strong></a> &emsp;
+  <a href="https://joseph-blue.github.io/catch-the-dot/#about"><img src="docs/icons/info.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;关于短片</a><br>
+  <a href="https://www.youtube.com/watch?v=882R1y71Ndg"><img src="docs/icons/youtube.svg" width="23" height="23" align="absmiddle" alt="">&nbsp;YouTube</a> &emsp;
+  <a href="https://www.bilibili.com/video/BV1BoSVzLEcQ/"><img src="docs/icons/bilibili.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;哔哩哔哩</a>
+</p>
+
+<p align="center">网页版需要 WebGL2。想直接看成片，可以选 YouTube 或哔哩哔哩。</p>
 
 《稳稳地接住你》是一支 4 分 33 秒的中文动画 MV。Three.js 绘制场景，Remotion 逐帧渲染成片。仓库里有动画源码、音乐和字体，MP4 另行分发。
 

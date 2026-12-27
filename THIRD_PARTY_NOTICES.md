@@ -7,7 +7,7 @@
 ## 标志与图标
 
 - 站标、标题旁的圆点和播放控件使用项目内的 SVG 与 CSS，见 `web/index.html` 和 `web/live.ts`。
-- 署名旁的 X、哔哩哔哩、YouTube 和 GitHub 图标取自 [Simple Icons](https://github.com/simple-icons/simple-icons) [14.15.0](https://www.npmjs.com/package/simple-icons/v/14.15.0)（CC0-1.0）。SVG 路径随播放器提供，各品牌商标归相应权利人所有。
+- 播放器署名及 README 中的 X、哔哩哔哩、YouTube 和 GitHub 图标取自 [Simple Icons](https://github.com/simple-icons/simple-icons) [14.15.0](https://www.npmjs.com/package/simple-icons/v/14.15.0)（CC0-1.0）。各品牌商标归相应权利人所有。
 - 片中的 Blossom 图案取自 [OpenAI 官方品牌资源](https://openai.com/brand/) 的 SVG 路径，数据见 `src/data/blossom.json`。OpenAI、Codex 等相关商标归各自权利人所有。本作品为独立创作，未获官方背书。使用标志请参照权利人的品牌规范。
 
 ## 播放器与字体
