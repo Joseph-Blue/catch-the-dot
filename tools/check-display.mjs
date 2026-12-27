@@ -1,5 +1,7 @@
 // Exercise the actual web renditions. Run while the preview server is up.
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {setTimeout as sleep} from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import {browserExecutable,gpuArgs} from './chrome.mjs';
@@ -32,8 +34,74 @@ try {
       (!path || new URL(movie.currentSrc).pathname===path),{},path);
   }
   const select=value=>click('#settingsPanel button[value="'+value+'"]');
+  const fourKButton=async available=>assert.deepEqual(
+    await p.$eval('[data-option=height] button[value="2160"]',b=>[b.textContent.trim(),!b.disabled && !b.hidden]),
+    ['4K',available]);
   const mode=async expected=>assert.deepEqual(
     await p.$$eval('[data-option=mode] [aria-pressed=true]',buttons=>buttons.map(b=>b.value)),[expected]);
+  async function settingsLabel(width){
+    assert.ok(await p.$eval('#settings',button=>{
+      const text=button.querySelector('span'),svg=button.querySelector('svg');
+      const visible={checkOpacity:true,checkVisibilityCSS:true};
+      if(text?.textContent.trim()!=='画面设置' || !text.checkVisibility(visible) || !svg?.checkVisibility(visible))return false;
+      const label=text.getBoundingClientRect(),icon=svg.getBoundingClientRect(),box=button.getBoundingClientRect();
+      return label.width>0 && label.left>=box.left-.5 && label.right<=icon.left+.5 &&
+        icon.right<=box.right+.5 && label.top<icon.bottom && icon.top<label.bottom;
+    }),'settings label and icon at '+width+'px');
+  }
+  async function versionAbout(keyboard){
+    const before=new URL(p.url()),about=new URL('/2178/about'+before.search+before.hash,before);
+    const paused=await p.evaluate(()=>movie.paused);
+    assert.ok(before.searchParams.has('cc'));
+    assert.ok(await p.$eval('footer a#playerVersion',a=>a.offsetWidth>0 && a.pathname==='/2178/about' &&
+      a.getAttribute('aria-controls')===aboutPage.id));
+    if(keyboard){await p.focus('#playerVersion');await key('Enter')}
+    else await click('#playerVersion');
+    await p.waitForFunction(()=>aboutPage.open && movie.paused);
+    assert.ok(await p.evaluate(()=>[playerVersion,aboutLink].every(a=>a.getAttribute('aria-expanded')==='true')));
+    assert.equal(p.url(),about.href);
+    const stopped=await at();
+    await key('Escape');
+    await p.waitForFunction(paused=>!aboutPage.open && movie.paused===paused,{},paused);
+    assert.equal(p.url(),before.href);
+    if(paused)near(await at(),stopped);
+    else await p.waitForFunction(t=>movie.currentTime>t,{},stopped);
+  }
+  async function credits(){
+    // Inspect links locally. An empty SVG viewport still has a CSS size,
+    // so check its painted geometry as well as the anchor's bounding box.
+    const links=await p.$eval('#aboutPage',dialog=>{
+      const area=dialog.getBoundingClientRect();
+      return [...dialog.querySelectorAll('#repoLink, .credit-links a')].map(a=>{
+        const svg=a.querySelector('svg'),ink=svg?.getBBox(),box=a.getBoundingClientRect();
+        return {
+          url:a.href,label:a.getAttribute('aria-label')?.trim(),
+          external:a.target==='_blank' && a.relList.contains('noopener'),
+          drawn:svg?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && ink.width>0 && ink.height>0,
+          inside:box.width>0 && box.left>=area.left && box.right<=area.right,
+        };
+      });
+    });
+    assert.deepEqual(links.map(a=>a.url),[
+      'https://github.com/Joseph-Blue/catch-the-dot',
+      'https://www.bilibili.com/video/BV1Haaq6ZEei/',
+      'https://x.com/JosephBlue56',
+      'https://space.bilibili.com/3070703',
+      'https://www.youtube.com/@josephblue8517',
+      'https://github.com/Joseph-Blue',
+    ]);
+    for(const a of links)assert.ok(a.label && a.external && a.drawn && a.inside,JSON.stringify(a));
+    assert.ok(await p.$eval('#repoLink',a=>{
+      const revision=document.getElementById('projectRevision').getBoundingClientRect();
+      const link=a.getBoundingClientRect();
+      return link.top>=revision.bottom && link.top-revision.bottom<15;
+    }),'repository link directly below Git revision');
+    assert.ok(await p.$eval('#aboutPage',dialog=>{
+      const r=dialog.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+        dialog.scrollWidth<=dialog.clientWidth;
+    }),'about dialog fits the viewport');
+  }
   async function overlay(visible) {
     assert.deepEqual(await p.evaluate(()=>[fpsToggle.getAttribute('aria-pressed'),fpsOverlay.hidden,
       fpsToggle.getAttribute('aria-controls'),fpsToggle.title]),
@@ -87,11 +155,57 @@ try {
   await p.setViewport({width:1366,height:768});
   await p.goto(base+'?t=110.8&cc=1',{waitUntil:'domcontentloaded'});
   await ready('/film.mp4');
+  await settingsLabel(1366);
   await mode('optimized');
   await overlay(false);
-  assert.equal(await p.evaluate(async()=>(await (await fetch('/status')).json()).media.length),22);
+  const {media,film4k,clean4k}=await p.evaluate(async()=>(await fetch('/status')).json());
+  assert.equal(media.length,22);
   const t=await at(); near(t,110.8);
   assert.equal(await readFrame(),'#06648');
+  // A 4K source can be present on just one side of the subtitle switch.
+  // Check the decoded picture and the file's frame rate separately from
+  // the measured FPS, which also depends on this machine's decoder.
+  const available={film:!!film4k,clean:!!clean4k},probed=new Set();
+  async function master(name,uhd=false) {
+    const width=uhd?3840:1920,height=uhd?2160:1080;
+    await ready('/'+name+(uhd?'-4k':'')+'.mp4');
+    await fourKButton(available[name]);
+    const state=await p.evaluate(()=>({
+      url:movie.currentSrc,size:[movie.videoWidth,movie.videoHeight],paused:movie.paused,
+      selected:document.querySelector('[data-option=height] [aria-pressed=true]')?.value,
+      locked:['30','lite'].map(v=>document.querySelector('#settingsPanel button[value="'+v+'"]').disabled),
+      fps:fpsInfo.textContent,
+    }));
+    assert.deepEqual(state.size,[width,height],state.url);
+    assert.equal(state.selected,String(height));
+    assert.deepEqual(state.locked,[uhd,uhd],state.url);
+    assert.equal(state.paused,true);
+    assert.ok(state.fps.includes(String(width)) && state.fps.includes(String(height)),state.fps);
+    assert.match(state.fps,/\b60\s*fps/i);
+    near(await at(),t);
+    if(uhd && !probed.has(state.url)){
+      const {stdout}=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0',
+        '-show_entries','stream=avg_frame_rate,r_frame_rate','-of','json',state.url],{timeout:20000});
+      const [stream]=JSON.parse(stdout).streams;
+      assert.deepEqual([stream.avg_frame_rate,stream.r_frame_rate],['60/1','60/1'],state.url);
+      probed.add(state.url);
+    }
+  }
+  await click('#fpsToggle');
+  await master('film');
+  if(film4k || clean4k){
+    const [first,other]=film4k?['film','clean']:['clean','film'];
+    if(!film4k){await key('c'); await master('clean')}
+    await click('#settings'); await select(2160); await key('Escape');
+    await master(first,true);
+    await key('c'); await master(other,available[other]);
+    await key('c'); await master(first,true);
+    await click('#settings'); await select(1080); await key('Escape');
+    await master(first);
+    if(!film4k){await key('c'); await master('film')}
+  }
+  await click('#fpsToggle');
+  console.log('4K sources verified:',[...probed].map(url=>new URL(url).pathname));
   const bar=await p.$eval('#progress',el=>el.getBoundingClientRect().toJSON());
   await p.mouse.move(bar.x+bar.width*.88,bar.y+bar.height/2);
   const titles=await p.$$eval('#chapters option',items=>items.map(option=>({
@@ -126,6 +240,15 @@ try {
   assert.match(await p.evaluate(()=>download.title),/无字幕.*1080p60/);
   near(await at(),t);
   await p.reload({waitUntil:'domcontentloaded'});
+  await ready('/media/clean-720-30-lite.mp4');
+  await mode('standard');
+  near(await at(),t);
+  // The one-off 4K link must leave the stored 720p30 preference intact.
+  await p.goto(base+'?4k&cc=1&t='+t,{waitUntil:'domcontentloaded'});
+  await ready(film4k?'/film-4k.mp4':'/film.mp4');
+  await click('#fpsToggle'); await master('film',available.film);
+  await versionAbout(true);
+  await p.goto(base+'?cc=0&t='+t,{waitUntil:'domcontentloaded'});
   await ready('/media/clean-720-30-lite.mp4');
   await mode('standard');
   near(await at(),t);
@@ -175,6 +298,7 @@ try {
   await click('#settings'); await sleep(720);
   assert.equal(await p.evaluate(()=>settingsPanel.open && !player.classList.contains('idle')),true);
   await click('#settingsPanel .close'); await key('f'); await full(false);
+  await versionAbout(false);
   await click('#aboutLink');
   await p.waitForFunction(()=>aboutPage.open && movie.paused && artwork.naturalWidth>0 && location.pathname==='/2178/about');
   assert.equal(await p.$eval('#projectVersion',el=>el.textContent),'v'+project.version);
@@ -184,6 +308,7 @@ try {
   assert.equal(await p.$('#resolutionLabel'),null);
   assert.equal(await p.$eval('#aboutPage .address',el=>el.textContent),'[7522] [2178]');
   assert.equal(await p.evaluate(()=>document.querySelectorAll('#aboutPage details[open]').length+references.childElementCount),0);
+  await credits();
   await image('about');
   await click('#rights>summary');
   await p.waitForFunction(()=>document.getElementById('rights').open);
@@ -222,6 +347,7 @@ try {
                                [625,990],[626,990],[650,500],[780,450],[781,992],[845,390],
                                [956,1050],[1024,768],[1366,768],[1920,1080]]){
     await p.setViewport({width,height});
+    await settingsLabel(width);
     await overlay(true);
     const collisions=await p.evaluate(()=>{
       const controls=[...document.querySelectorAll('footer > :not(.spacer)')].filter(el=>el.offsetWidth);
@@ -239,6 +365,7 @@ try {
     if(width===320 || width===390){
       await click('#aboutLink');
       await p.waitForFunction(()=>aboutPage.open);
+      await credits();
       await image('about-'+width);
       await click('#rights>summary');
       await click('#rights details summary');
@@ -268,6 +395,16 @@ try {
     assert.equal(await readFrame(),liveFrame);
     assert.match(await p.$eval('#fpsInfo',el=>el.textContent),background?/后台预绘/:/主线程/);
   }
+  // Live rendering doesn't depend on pre-encoded 4K masters.
+  await fourKButton(true);
+  await select(2160);
+  const live4K=rate=>p.waitForFunction(rate=>stage.width===3840 && stage.height===2160 &&
+    !stage.hasAttribute('aria-busy') && held.hidden && msg.hidden && fpsInfo.textContent.includes('2160') &&
+    fpsInfo.textContent.toLowerCase().includes(rate+' fps'),{timeout:30000},rate);
+  await live4K(60);
+  await select(30); await live4K(30);
+  await select(60); await live4K(60);
+  assert.equal(await readFrame(),liveFrame);
   await select(720);
   await p.waitForFunction(()=>stage.height===720 && qualityRow.hidden);
   await select(30); await select(540);

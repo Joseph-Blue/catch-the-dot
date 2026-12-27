@@ -6,6 +6,8 @@ const base=fileURLToPath(new URL('..',import.meta.url));
 // o200k_base: 我 [7522] 在 [2178]. Keep the path when scrubbing or sharing a cue.
 const port=Number(process.env.PORT || 7522);
 const locations={'/':'web/index.html','/live.js':'.work/live/live.js','/audio/source.mp3':'public/audio/source.mp3','/audio/master.m4a':'public/audio/master.m4a','/film.mp4':'out/稳稳地接住你 - MV.mp4','/clean.mp4':'out/稳稳地接住你 - 无字幕.mp4','/render':'web/render.html','/render.js':'.work/live/render.js'};
+locations['/film-4k.mp4']='out/稳稳地接住你 - MV-4K-60fps.mp4';
+locations['/clean-4k.mp4']='out/稳稳地接住你 - 无字幕-4K-60fps.mp4';
 locations['/preview.js']='.work/live/preview.js';
 locations['/2178/about']=locations['/'];
 locations['/2178/about/']=locations['/'];
@@ -13,6 +15,10 @@ locations['/cover.webp']='public/cover.webp';
 const mediaPath=/^\/media\/(film|clean)-(1080|720|540)-(60|30)-(high|lite)\.mp4$/;
 const mimes={'.webp':'image/webp','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mp3':'audio/mpeg','.m4a':'audio/mp4','.mp4':'video/mp4','.woff2':'font/woff2'};
 const stamp=p=>fs.statSync(path.join(base,locations[p]),{throwIfNoEntry:false})?.mtimeMs||0;
+function fourKStamp(p){
+ const stat=fs.statSync(path.join(base,locations[p]),{throwIfNoEntry:false});
+ return stat?.isFile()&&stat.size>0?stat.mtimeMs:0;
+}
 function mediaFiles(){
  const dir=path.join(base,'out/media');
  if(!fs.existsSync(dir))return [];
@@ -28,7 +34,10 @@ function serve(req,res){
  const p=url.pathname==='/2178'||url.pathname==='/2178/'?'/':url.pathname;
  if(p==='/status'){
   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-  return res.end(JSON.stringify({stamp:stamp('/live.js'),film:stamp('/film.mp4'),clean:stamp('/clean.mp4'),media:mediaFiles()}));
+  return res.end(JSON.stringify({
+   stamp:stamp('/live.js'),film:stamp('/film.mp4'),clean:stamp('/clean.mp4'),
+   film4k:fourKStamp('/film-4k.mp4'),clean4k:fourKStamp('/clean-4k.mp4'),media:mediaFiles(),
+  }));
  }
  const name=locations[p]||(mediaPath.test(p)?'out'+p:null)||(/^\/fonts\/[a-zA-Z0-9_-]+\.woff2$/.test(p)?'public'+p:null);
  if(!name){res.writeHead(404);return res.end()}

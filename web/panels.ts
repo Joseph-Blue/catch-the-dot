@@ -1,6 +1,6 @@
 export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>void):void {
   const player=document.getElementById('player')!;
-  const aboutLink=document.getElementById('aboutLink') as HTMLAnchorElement;
+  const aboutLinks=player.querySelectorAll<HTMLAnchorElement>('a[aria-controls="aboutPage"]');
   const settings=document.getElementById('settings') as HTMLButtonElement;
   const about=document.getElementById('aboutPage') as HTMLDialogElement;
   const panel=document.getElementById('settingsPanel') as HTMLDialogElement;
@@ -12,7 +12,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   function reflect() {
     player.classList.toggle('panel-open',panel.open || about.open);
     settings.setAttribute('aria-expanded',String(panel.open));
-    aboutLink.setAttribute('aria-expanded',String(about.open));
+    for(const link of aboutLinks) link.setAttribute('aria-expanded',String(about.open));
   }
 
   // Anchor the lower edge so hidden quality options or a wrapping status
@@ -25,7 +25,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
     const x=view?.offsetLeft ?? 0, y=view?.offsetTop ?? 0;
     const width=view?.width ?? w, height=view?.height ?? h;
     // Keep a 10px viewport margin, a 4px inset from the button's right
-    // edge, and at least 260px for the three resolution choices when possible.
+    // edge, and at least 260px for the resolution choices when possible.
     const right=Math.min(x+width-10,Math.max(x+270,rect.right-4));
     const bottom=Math.min(y+height-10,Math.max(y+110,rect.top-8));
     panel.style.right=w-right+'px';
@@ -49,8 +49,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
     }
     // Opening by pointer should not highlight the close button. The next
     // Tab reaches it normally, and keyboard openers keep native focus order.
-    const opener=dialog===about ? aboutLink : settings;
-    const keyboard=opener.matches(':focus-visible');
+    const keyboard=document.activeElement?.matches(':focus-visible');
     dialog.style.outline='none';
     dialog.showModal();
     if(!keyboard) dialog.focus({preventScroll:true});
@@ -71,7 +70,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   // Back and Forward use the same playback transition as the close button.
   function route() {
     returning=false;
-    aboutLink.href=aboutPath+suffix();
+    for(const link of aboutLinks) link.href=aboutPath+suffix();
     if(atAbout()) {
       if(about.open) return;
       if(panel.open) hide(panel);
@@ -94,15 +93,16 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
       route();
     }
   }
-  aboutLink.setAttribute('aria-controls',about.id);
-  aboutLink.addEventListener('pointerdown',()=>{aboutLink.href=aboutPath+suffix()});
-  aboutLink.addEventListener('click',e=>{
-    aboutLink.href=aboutPath+suffix();
-    if(e.button!==0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    if(!atAbout()) history.pushState({catchTheDotAbout:true},'',aboutLink.href);
-    route();
-  });
+  for(const link of aboutLinks) {
+    link.addEventListener('pointerdown',()=>{link.href=aboutPath+suffix()});
+    link.addEventListener('click',e=>{
+      link.href=aboutPath+suffix();
+      if(e.button!==0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      if(!atAbout()) history.pushState({catchTheDotAbout:true},'',link.href);
+      route();
+    });
+  }
   window.addEventListener('popstate',route);
 
   for(const dialog of [about,panel]) {

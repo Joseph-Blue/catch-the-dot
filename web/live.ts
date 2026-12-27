@@ -1,4 +1,4 @@
-import {displayChoices} from './display';
+import {displayChoices,type Movies} from './display';
 import {frameMeter} from './meter';
 import {bindPanels} from './panels';
 import {buildSources} from './sources';
@@ -21,13 +21,14 @@ const progress = $<HTMLCanvasElement>('progress'), select = $<HTMLSelectElement>
 const play = $('play'), mix = $('mix'), sound = $('sound'), vol = $<HTMLInputElement>('vol');
 const tip = $('tip'), update = $('update'), msg = $('msg'), fullscreen = $('full');
 const params = new URLSearchParams(location.search);
-const getStatus = async ():Promise<{film:number,stamp:number,clean?:number,media?:string[]}> => (await fetch('/status',{cache:'no-store'})).json();
+const getStatus = async ():Promise<Movies & {stamp:number}> => (await fetch('/status',{cache:'no-store'})).json();
 const status:Awaited<ReturnType<typeof getStatus>> = await getStatus().catch(() => ({film:0,stamp:0}));
-const isFilm = !!status.film && !params.has('live');
-let hasClean = !!status.clean;
+const hasMovie=(s:Movies)=>!!(s.film||s.film4k||s.clean||s.clean4k);
+const isFilm = hasMovie(status) && !params.has('live');
 let captions = (params.get('cc') ?? saved('mv-captions')) !== '0';
+if(isFilm && !status.film && !status.film4k && !params.has('cc'))captions=false;
 const media = isFilm ? movie : audio;
-const display=displayChoices(isFilm,status.media??[],hasClean,()=>void showVersion());
+const display=displayChoices(isFilm,status,()=>void showVersion(),params.has('4k'));
 if(!isFilm && Number(params.get('w')))display.customWidth(clamp(Math.round(Number(params.get('w'))/16)*16,320,3840));
 const step=()=>FPS/display.rate;
 let film:Awaited<ReturnType<typeof createPreview>> | undefined;
@@ -60,6 +61,7 @@ const icon = (button:HTMLElement,path:string,label:string) => {
 };
 chapters.forEach(([time],i)=>select.add(new Option(clock(time)+'  '+chapterLabel(i),String(time))));
 $('playerVersion').textContent=$('projectVersion').textContent='v'+version;
+$('playerVersion').setAttribute('aria-label','关于 Catch the Dot v'+version);
 $('projectRevision').textContent=__PROJECT_REVISION__;
 $('licenseText').textContent=__WEB_NOTICES__;
 $('length').textContent = '/ '+clock(DURATION);
@@ -108,9 +110,15 @@ function displayFrame(f:number,force=false) {
   paintWaveform(time,stamp+' '+chapterLabel(index));
   if(tail) saved('position',f>=FRAMES-step() ? 0 : time);
 }
+function releaseHeldFrame() {
+  if(held.hidden)return;
+  held.hidden=true;
+  // The temporary 4K frame alone would otherwise keep 32 MiB allocated.
+  held.width=held.height=0;
+}
 function painted(f:number) {
   if(stage.hidden)return;
-  held.hidden=true;
+  releaseHeldFrame();
   stage.removeAttribute('aria-busy');
   if(msg.textContent==='载入中…')notice('');
   if(lastFrame!==f && isPlaying()&&!document.hidden)meter.paint(f);
@@ -133,6 +141,7 @@ function draw(t=position(), force=false) {
     film.request(f,captions,step(),isPlaying(),force);
   }
   catch(err) {
+    if(display.reducePreview())return;
     pause();
     notice('实时画面加载失败，请刷新重试。');
     console.error(err);
@@ -303,7 +312,7 @@ function toggle() {
 function reload(live=false) {
   params.set('t',String(media.error ? (lastFrame<0?restore:lastFrame/FPS) : position()));
   params.set('cc',captions?'1':'0');
-  if(live) params.set('live','');
+  if(live) {params.set('live','');params.delete('4k')}
   if(original) params.set('original',''); else params.delete('original');
   location.replace(location.pathname+'?'+params);
 }
@@ -332,7 +341,7 @@ function loadMovie(src:string) {
 }
 function pictureReady() {
   if(movie.hidden || movie.seeking || movie.readyState<2) return;
-  held.hidden=true;
+  releaseHeldFrame();
   notice('');
 }
 const previewURL='/preview.js';
@@ -364,7 +373,11 @@ function initPreview(canvas:HTMLCanvasElement,main:boolean) {
 }
 function updateModeHint() {
   const hint=$('modeHint');
-  if(!movie.hidden){
+  if(!movie.hidden && display.width===3840){
+    hint.textContent='4K 成片仅提供高清 60 FPS。';
+  }else if(!movie.hidden && display.missing4k){
+    hint.textContent='当前字幕版本没有可用的 4K 成片，已切换到 '+display.width*9/16+'p。';
+  }else if(!movie.hidden){
     hint.textContent=display.optimized && canFollowVideo
       ? '画面更新时同步刷新进度条和帧号。'
       : '按屏幕刷新节奏更新进度条和帧号。';
@@ -377,12 +390,11 @@ function updateModeHint() {
   }
 }
 async function showVersion() {
-  const request=++selection, live=!isFilm || (!captions && !hasClean);
-  display.setCaptions(live || captions);
+  const request=++selection, live=!display.setCaptions(captions);
   cc.setAttribute('aria-pressed',String(captions));
   cc.title=(captions?'关闭字幕':'显示字幕')+' (C)';
   const master=captions?'/film.mp4':'/clean.mp4';
-  download.hidden=captions?!status.film:!hasClean;
+  download.hidden=!display.hasMaster(captions);
   download.href=master;
   download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
   download.title='下载'+(captions?'带字幕':'无字幕')+'的 1080p60 原片，播放画质不影响下载。';
@@ -391,7 +403,7 @@ async function showVersion() {
   $('badge').textContent = live ? '实时预览 · Three.js' : `成片 · ${display.rate} FPS`;
   // An older preview server, or a folder with only the captioned export,
   // can keep its movie as the clock and use the renderer for the clean view.
-  if(isFilm) loadMovie(display.src(live||captions));
+  if(isFilm) loadMovie(display.src);
   if(live) {
     try {
       const main=forceMain || !display.optimized;
@@ -418,12 +430,13 @@ async function showVersion() {
     catch(err) {
       if(request!==selection) return;
       releasePreview();
+      if(display.reducePreview())return;
       console.error(err);
       if(isFilm) {
-        captions=true;
+        captions=!captions;
         saveCaptions();
         await showVersion();
-        notice('无字幕版暂未就绪，已切回成片',2400);
+        notice('实时预览暂未就绪，已切回成片',2400);
       } else {
         pause();
         notice('无法启动 3D 画面，请启用浏览器硬件加速后刷新。');
@@ -479,12 +492,9 @@ if(isFilm) {
   movie.addEventListener('error',()=>{
     if(!movie.error) return;
     const path=movie.getAttribute('src')??'';
-    if(path.startsWith('/media/')) {
-      display.fallback(path);
-      notice('已切回高清原片',2200);
-    }
-    else if(!captions && hasClean) {hasClean=false;void showVersion()}
-    else reload(true);
+    if(!display.fallback(path))reload(true);
+    else if(path.startsWith('/media/'))notice('已切回高清原片',2200);
+    else if(path.endsWith('-4k.mp4'))notice('4K 成片无法播放，已切换画质',2200);
   });
 }
 audio.addEventListener('error',()=>{
@@ -642,10 +652,11 @@ window.addEventListener('resize',drawProgress);
 setInterval(async()=>{
   const next=await getStatus().catch(()=>null);
   if(next && (next.stamp!==status.stamp || next.film!==status.film || next.clean!==status.clean ||
+    next.film4k!==status.film4k || next.clean4k!==status.clean4k ||
     next.media?.join()!==status.media?.join())) {
     update.hidden=false;
-    if(next.film && !status.film) {
-      download.hidden=!captions&&!next.clean;
+    if(hasMovie(next) && !hasMovie(status)) {
+      download.hidden=captions?!next.film:!next.clean;
       update.textContent='查看成片 ↻';
       update.onclick=()=>{params.delete('live');reload()};
     }

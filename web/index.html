@@ -127,7 +127,7 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
 #fpsToggle:hover{color:#ff7f65}
 #fpsToggle[aria-pressed=true]{color:#190f0c}
 #fpsToggle[aria-pressed=true]:before{opacity:1;background:#ff684f;border-color:#ff684f}
-#settings{font:600 12px ui-monospace,"Liberation Mono",monospace;gap:6px;color:#fff4e3;min-height:36px}
+#settings{font-size:13px;font-weight:600;gap:6px;color:#fff4e3;min-height:36px;flex:none}
 #settings:hover,#settings[aria-expanded=true]{color:#ff785f}
 #settings svg{width:19px;height:19px}
 dialog{color:#fff6e5;background:#1c1b21;padding:0;border:1px solid #ffffff20;border-radius:16px;box-shadow:0 18px 76px #0009;max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overscroll-behavior:contain}
@@ -144,6 +144,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 #settingsPanel .setting{display:grid;align-items:center;grid-template-columns:54px 1fr;gap:8px;margin-top:10px;font-size:13px;color:#d9d4cf}
 .choices{display:flex;padding:3px;gap:2px;border-radius:8px;background:#100f14}
 .choices button{flex:1;font-size:13px;border-radius:5px;padding:6px 2px;min-height:32px;min-width:0;font-variant-numeric:tabular-nums}
+.choices[data-option=height] button{min-width:max-content}
 .choices [aria-pressed=true]{background:#ff684f;color:#190f0c;font-weight:700}
 .choices button:disabled{opacity:.36;cursor:default;color:inherit}
 #modeHint{font-size:12px;color:#c1bdc6;line-height:1.6;margin:6px 0 13px}
@@ -166,7 +167,8 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 #aboutPage>details[open]{padding-bottom:22px}
 #sources summary span{font-size:11px;color:#b5b0bc}
 #projectVersion,#playerVersion{font:12px ui-monospace,monospace;color:#ffac91;letter-spacing:0;white-space:nowrap}
-#playerVersion{color:#b9b4bf;margin-left:-3px}
+#playerVersion{color:#b9b4bf;margin-left:-3px;min-height:34px;padding-inline:3px}
+#playerVersion:is(:hover,:focus-visible){color:#ffac91;text-decoration:underline;text-underline-offset:3px}
 #rights{font-size:13px;line-height:1.75;color:#d1cdd7;overflow-wrap:anywhere}
 #rights>summary{font-size:14px}
 #rights a{display:inline;color:#ffae93;text-decoration:underline;text-underline-offset:3px;padding:0;white-space:normal}
@@ -192,15 +194,39 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 #projectRevision{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .about-body .address{display:flex;gap:8px;padding-top:15px}
 .address code{font:13px ui-monospace,"Liberation Mono",monospace;color:#ff886d}
-.about-body dl{border-left:1px solid #ffffff1c;padding-left:22px}
+.about-body dl{container-type:inline-size;border-left:1px solid #ffffff1c;padding-left:22px}
 .about-body dt{color:#afaab5;font-size:12px;line-height:1.5}
 .about-body dd{font-size:15px;font-weight:600;line-height:1.55;color:#fff3de}
 .about-body dd+dt{margin-top:10px}
+.credit{display:flex;align-items:center;gap:7px}
+.credit .latin{white-space:nowrap;font-size:.92em}
+.credit-links{display:flex;align-items:center;flex:none;margin:-3px 0}
+.credit-links a,#repoLink{width:28px;height:30px;padding:0;border-radius:6px;color:#d6d1d6}
+.credit-links svg,#repoLink svg{width:17px;height:17px}
+#repoLink{margin:1px 0 -4px -5px}
+.credit-links .x svg{width:15px;height:15px}
+.credit-links .youtube svg{width:19px;height:19px}
+:is(.credit-links a,#repoLink):is(:hover,:focus-visible){color:var(--brand,#fff);background:#ffffff10}
+.credit-links .bilibili{--brand:#ff86b1}
+.credit-links .youtube{--brand:#ff605c}
+@container (max-width:288px){
+ .credit{gap:4px}
+ .credit .latin{font-size:12px}
+ .credit-links a{width:25px}
+}
 @media(min-width:626px) and (max-height:860px){
  #aboutPage{width:clamp(572px,calc((100dvh - 416px)*1.77778),760px)}
  .about-body{gap:18px;padding:16px 21px 19px}
+ .about-body h3{margin-bottom:5px}
+ .about-body p{line-height:1.65}
+ .about-body .address{padding-top:8px}
+ .about-body .tech{margin-top:6px}
  .about-body dd+dt{margin-top:6px}
  #aboutPage>details>summary{padding:12px 0}
+}
+@media(min-width:626px) and (max-height:745px){
+ #aboutPage .dialog-head{padding-block:9px}
+ #aboutPage>details>summary{padding-block:10px}
 }
 @media(max-width:1050px),(max-height:740px){
  footer{gap:5px}
@@ -216,7 +242,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #back,#next,#playerVersion{display:none}
 }
 @container (max-width:625px){
- #transport footer{display:grid;grid-template-columns:auto auto auto minmax(0,1fr) auto auto auto auto;gap:2px 5px}
+ #transport footer{display:grid;grid-template-columns:auto auto auto minmax(0,1fr) auto auto auto auto;gap:2px 3px}
  #transport .spacer,#back,#next,#playerVersion,#vol{display:none}
  #play{grid-area:1/1/3/2}
  time{grid-area:1/2;align-self:end}
@@ -226,12 +252,12 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #sound,#cc,#settings,#full{grid-row:1/3}
  #sound{grid-column:5}
  #cc{grid-column:6}
- #settings{grid-column:7}
+ #settings{grid-column:7;gap:4px;font-size:12px}
  #full{grid-column:8}
  #stamp,.length{font-size:12px}
 }
 @container (max-width:515px){
- #transport footer{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+ #transport footer{grid-template-columns:repeat(4,minmax(0,1fr)) max-content minmax(0,1fr);gap:3px}
  time{grid-area:1/1/2/3;align-self:center}
  #frames{grid-area:1/3;align-self:center;justify-self:center}
  #chapters{grid-area:1/4/2/7;padding:4px 2px;font-size:12px}
@@ -250,11 +276,14 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  .about-body .tech{margin-top:8px}
  .about-body .address{padding-top:9px}
 }
-@media(max-width:480px){
+@container (max-width:560px){
+ #chapters{padding-inline:1px}
  #cc{font-size:0;gap:0}
  #cc:before{content:"CC";border:1.5px solid;border-radius:4px;padding:1px 2px;font:700 11px/1.1 sans-serif}
  #cc[aria-pressed=true]:before{background:#ff6b53;color:#100f14;border-color:#ff6b53}
  #cc i{display:none}
+}
+@media(max-width:480px){
  #aboutLink{font-size:11px}
 }
 @media(max-width:380px){
@@ -279,7 +308,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <span id="badge">实时预览</span>
   <a hidden id="download" download="稳稳地接住你 - MV.mp4" href="/film.mp4" aria-label="下载成片">下载成片 ↓</a>
   <button id="mix" title="切换原曲与增响版">增响版</button>
-  <a id="aboutLink" href="/2178/about" aria-haspopup="dialog">关于</a>
+  <a id="aboutLink" href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage">关于</a>
   <button id="update" hidden>新版本 ↻</button>
 </header>
 <section id="screen" aria-label="单击播放或暂停，双击全屏">
@@ -314,15 +343,16 @@ dialog h2{font-size:17px;letter-spacing:.05em}
     <button id="sound" title="静音 (M)" aria-label="静音" aria-keyshortcuts="M"><svg viewBox="0 0 24 24"><path d="M2 9h5l5-5v16l-5-5H2zm13-1q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z"/></svg></button>
     <input type="range" min="0" max="1" step="0.01" id="vol" value="1" aria-label="音量">
     <button id="cc" hidden aria-label="字幕" aria-keyshortcuts="C" aria-pressed="true" title="关闭字幕 (C)">字幕<i aria-hidden="true"></i></button>
-    <button id="settings" aria-label="播放设置" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
+    <button id="settings" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
+      <span>画面设置</span>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></g></svg>
     </button>
-    <span id="playerVersion" title="Catch the Dot 版本"></span>
+    <a id="playerVersion" href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage" title="关于 Catch the Dot"></a>
     <button id="full" title="全屏 (F)" aria-label="全屏" aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
   </footer>
 </div>
 <dialog id="settingsPanel" aria-labelledby="settingsTitle">
-  <div class="dialog-head"><h2 id="settingsTitle">播放设置</h2><button class="close" aria-label="关闭播放设置">×</button></div>
+  <div class="dialog-head"><h2 id="settingsTitle">画面设置</h2><button class="close" aria-label="关闭画面设置">×</button></div>
   <div class="setting">
     <span id="modeLabel">模式</span>
     <div role="group" aria-labelledby="modeLabel" aria-describedby="modeHint" class="choices" data-option="mode">
@@ -339,6 +369,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <div class="setting">
     <span id="sizeLabel">分辨率</span>
     <div role="group" aria-labelledby="sizeLabel" class="choices" data-option="height">
+      <button value="2160" title="3840 × 2160">4K</button>
       <button value="1080">1080p</button><button value="720">720p</button><button value="540">540p</button>
     </div>
   </div>
@@ -351,6 +382,14 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <p id="settingsInfo" role="status"></p>
 </dialog>
 <dialog id="aboutPage" aria-labelledby="aboutTitle">
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0">
+    <defs>
+      <symbol id="icon-x" viewBox="0 0 24 24"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></symbol>
+      <symbol id="icon-bilibili" viewBox="0 0 24 24"><path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z"/></symbol>
+      <symbol id="icon-youtube" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+      <symbol id="icon-github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+    </defs>
+  </svg>
   <div class="dialog-head"><h2 id="aboutTitle">关于 Catch the Dot</h2><button class="close" aria-label="返回播放器">×</button></div>
   <img id="artwork" loading="lazy" src="/cover.webp" alt="稳稳地接住你" width="1440" height="810">
   <div class="about-body">
@@ -362,12 +401,28 @@ dialog h2{font-size:17px;letter-spacing:.05em}
         <span id="projectVersion"></span> · <span id="runtime"></span><br>
         Git · <span id="projectRevision"></span>
       </p>
+      <a id="repoLink" href="https://github.com/Joseph-Blue/catch-the-dot" target="_blank" rel="noopener noreferrer" title="GitHub 项目仓库 · Joseph-Blue/catch-the-dot" aria-label="在 GitHub 查看项目仓库 Joseph-Blue/catch-the-dot（新标签页）"><svg aria-hidden="true"><use href="#icon-github"/></svg></a>
     </section>
     <dl>
-      <dt>原作</dt><dd>十元钱钱</dd>
+      <dt>原作</dt>
+      <dd class="credit">
+        <span>十元钱钱</span>
+        <span class="credit-links">
+          <a class="bilibili" href="https://www.bilibili.com/video/BV1Haaq6ZEei/" target="_blank" rel="noopener noreferrer" title="在哔哩哔哩观看原作" aria-label="在哔哩哔哩观看十元钱钱的原作（新标签页）"><svg aria-hidden="true"><use href="#icon-bilibili"/></svg></a>
+        </span>
+      </dd>
       <dt>续写填词 · 纯代码 MV 制作</dt><dd>GPT-6.3 Astra</dd>
       <dt>Jazz-Funk × Big Beat Remix</dt><dd>Suno v6.1</dd>
-      <dt>能工智人</dt><dd>约瑟Blue (Joseph Blue)</dd>
+      <dt>能工智人</dt>
+      <dd class="credit">
+        <span>约瑟Blue <span class="latin">(Joseph Blue)</span></span>
+        <span class="credit-links">
+          <a class="x" href="https://x.com/JosephBlue56" target="_blank" rel="noopener noreferrer" title="X · @JosephBlue56" aria-label="约瑟Blue 的 X 主页（新标签页）"><svg aria-hidden="true"><use href="#icon-x"/></svg></a>
+          <a class="bilibili" href="https://space.bilibili.com/3070703" target="_blank" rel="noopener noreferrer" title="哔哩哔哩 · 约瑟Blue" aria-label="约瑟Blue 的哔哩哔哩主页（新标签页）"><svg aria-hidden="true"><use href="#icon-bilibili"/></svg></a>
+          <a class="youtube" href="https://www.youtube.com/@josephblue8517" target="_blank" rel="noopener noreferrer" title="YouTube · @josephblue8517" aria-label="约瑟Blue 的 YouTube 频道（新标签页）"><svg aria-hidden="true"><use href="#icon-youtube"/></svg></a>
+          <a class="github" href="https://github.com/Joseph-Blue" target="_blank" rel="noopener noreferrer" title="GitHub · Joseph-Blue" aria-label="约瑟Blue 的 GitHub 主页（新标签页）"><svg aria-hidden="true"><use href="#icon-github"/></svg></a>
+        </span>
+      </dd>
     </dl>
   </div>
   <details id="rights">
@@ -376,7 +431,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
       <dt>项目代码</dt>
       <dd>Catch the Dot 原创代码采用 <a href="https://opensource.org/license/mit" target="_blank" rel="noopener noreferrer">MIT License</a>。音乐、歌词、录音、成片、封面和第三方素材的权利归各自权利人，未随代码授权。</dd>
       <dt>图标</dt>
-      <dd>网页站标与播放器控件由项目内的 SVG 和 CSS 绘制。片中的 OpenAI Blossom 标志取自 <a href="https://openai.com/brand/" target="_blank" rel="noopener noreferrer">OpenAI 官方品牌资源</a>，相关商标归 OpenAI 所有。本作品为独立创作。</dd>
+      <dd>网页站标与播放器控件由项目内的 SVG 和 CSS 绘制。署名旁的平台图标来自 <a href="https://github.com/simple-icons/simple-icons" target="_blank" rel="noopener noreferrer">Simple Icons</a>。片中的 OpenAI Blossom 标志取自 <a href="https://openai.com/brand/" target="_blank" rel="noopener noreferrer">OpenAI 官方品牌资源</a>。各商标归相应权利人所有。本作品为独立创作。</dd>
       <dt>画面与渲染</dt>
       <dd><a href="https://github.com/mrdoob/three.js/blob/dev/LICENSE" target="_blank" rel="noopener noreferrer">Three.js</a> 与 <a href="https://github.com/facebook/react/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">React</a> 采用 MIT 许可。视频合成使用 <a href="https://www.remotion.dev/docs/license" target="_blank" rel="noopener noreferrer">Remotion</a>，适用独立的 Remotion License。</dd>
       <dt>字体</dt>
