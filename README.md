@@ -1,3 +1,7 @@
+**[▶ 在线播放《稳稳地接住你》](https://joseph-blue.github.io/catch-the-dot/)** · [YouTube](https://www.youtube.com/watch?v=882R1y71Ndg) · [哔哩哔哩](https://www.bilibili.com/video/BV1BoSVzLEcQ/) · [关于短片](https://joseph-blue.github.io/catch-the-dot/#about)
+
+网页版由浏览器实时绘制，需要 WebGL2。想直接看成片，可以点上方的视频链接。
+
 # 稳稳地接住你 · Catch the Dot
 
 [![代码许可 MIT](https://img.shields.io/badge/license-MIT-27966b)](LICENSE)
@@ -17,7 +21,7 @@
 
 ## 本地播放
 
-拿到 **MP4** 可以直接播放。使用网页播放器需要 **Node.js 24**，实时预览还需要支持 **WebGL2** 的浏览器。
+拿到 **MP4** 可以直接播放。在本机启动网页播放器需要 **Node.js 24**，实时预览还需要支持 **WebGL2** 的浏览器。
 
 **播放器压缩包**　完整解压 `catch-the-dot-player-*.zip`。Windows 双击 `start.cmd`，macOS 或 Linux 在解压目录运行 `sh start.command`。
 
@@ -60,7 +64,7 @@ Windows 也可以双击 `render.cmd`，macOS 或 Linux 可运行 `sh render.comm
 
 默认先在本机测速，给出全片预计用时，等你确认后再开始。也可以跳过测速，直接导出全片或前 5 秒样片。导出中会显示进度和剩余时间。MP4 默认保存在 `out/`，同名文件自动编号。
 
-网页里的画质、帧率和优化模式只影响播放，FPS 统计也不会出现在成片里。制作手册里有[向导和命令行示例](docs/production.md#导出向导)、[各档文件大小](docs/production.md#怎么选参数)和[给网页播放器生成多种画质的方法](docs/production.md#导出不同画质和分辨率)。
+网页里的画质、帧率和优化模式只影响播放，FPS 统计也不会出现在成片里。制作手册里有[向导和命令行示例](docs/production.md#导出向导)、[各档文件大小](docs/production.md#怎么选参数)和[给本地播放器生成多种画质的方法](docs/production.md#导出不同画质和分辨率)。
 
 ## 修改动画
 
@@ -75,7 +79,7 @@ Windows 也可以双击 `render.cmd`，macOS 或 Linux 可运行 `sh render.comm
 
 运行 `npm run studio` 可在 Remotion Studio 里试镜头。网页服务已启动时，在另一个终端运行 `npm run publish:preview`，再点实时预览页右上角的“新版本 ↻”，就能从当前位置看改动。
 
-**v1.8.1** · [更新日志](CHANGELOG.md) · [播放和审片](docs/production.md#播放和审片) · [渲染与验收](docs/production.md#渲染与验收) · [关于短片](http://localhost:7522/2178/about)
+**v1.8.2** · [更新日志](CHANGELOG.md) · [发布到 GitHub Pages](docs/production.md#在线播放) · [播放和审片](docs/production.md#播放和审片) · [渲染与验收](docs/production.md#渲染与验收)
 
 ## 幕后
 

@@ -16,7 +16,7 @@ self.onmessage=async({data}:{data:RenderJob})=>{
   if(!film){
    canvas=new OffscreenCanvas(width,height);
    canvas.addEventListener('webglcontextlost',()=>self.postMessage({error:'WebGL context lost'}),{once:true});
-   film=await createFilm(canvas,'/',true);
+   film=await createFilm(canvas,new URL('./',import.meta.url).href,true);
   }
   film.draw(frame/FPS,captions);
   image=canvas.transferToImageBitmap();

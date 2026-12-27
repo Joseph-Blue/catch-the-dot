@@ -19,7 +19,7 @@ export async function createPreview(stage:HTMLCanvasElement,painted:Painted,fail
   const screen=!forceMain && typeof Worker!=='undefined' && typeof OffscreenCanvas!=='undefined'
     && 'transferToImageBitmap' in OffscreenCanvas.prototype ? stage.getContext('bitmaprenderer') : null;
   if(!screen){
-    const film=await createFilm(stage,'/',true);
+    const film=await createFilm(stage,new URL('./',import.meta.url).href,true);
     let previous=-1,lastCC=false,disposed=false;
     return {
       worker:false,stats:film.stats,

@@ -1,6 +1,6 @@
 {
   "name": "catch-the-dot",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,6 +8,7 @@
     "studio": "remotion studio src/index.ts",
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
+    "build:pages": "node tools/build-pages.mjs",
     "publish:preview": "node tools/publish.mjs",
     "preview": "npm run publish:preview && node tools/serve.mjs",
     "render": "node tools/export.mjs",

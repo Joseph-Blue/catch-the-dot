@@ -1,6 +1,11 @@
 # Catch the Dot 更新日志
 
-《稳稳地接住你》按版本倒序排列。日期采用北京时间，帧号从 0 开始。[打开播放器](http://localhost:7522/2178) · [播放和审片](docs/production.md#播放和审片)
+《稳稳地接住你》按版本倒序排列。日期采用北京时间，帧号从 0 开始。[在线播放](https://joseph-blue.github.io/catch-the-dot/) · [本地播放器](http://localhost:7522/2178) · [播放和审片](docs/production.md#播放和审片)
+
+## v1.8.2 · GitHub Pages 在线播放
+
+- 用支持 WebGL2 的浏览器就能观看全片，也可直接打开[关于页](https://joseph-blue.github.io/catch-the-dot/#about)。在线版实时绘制画面，不提供 MP4 下载。
+- 新增[静态网站构建与发布](docs/production.md#在线播放)。本地播放器仍可读取成片，视频导出流程和规格不变。
 
 ## v1.8.1 · 网页 4K 播放与关于页
 

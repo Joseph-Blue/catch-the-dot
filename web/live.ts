@@ -21,8 +21,10 @@ const progress = $<HTMLCanvasElement>('progress'), select = $<HTMLSelectElement>
 const play = $('play'), mix = $('mix'), sound = $('sound'), vol = $<HTMLInputElement>('vol');
 const tip = $('tip'), update = $('update'), msg = $('msg'), fullscreen = $('full');
 const params = new URLSearchParams(location.search);
+const staticSite = document.documentElement.hasAttribute('data-static');
+// A static copy contains the live player and its assets, with no local video server.
 const getStatus = async ():Promise<Movies & {stamp:number}> => (await fetch('/status',{cache:'no-store'})).json();
-const status:Awaited<ReturnType<typeof getStatus>> = await getStatus().catch(() => ({film:0,stamp:0}));
+const status:Awaited<ReturnType<typeof getStatus>> = staticSite ? {stamp:0} : await getStatus().catch(() => ({film:0,stamp:0}));
 const hasMovie=(s:Movies)=>!!(s.film||s.film4k||s.clean||s.clean4k);
 const isFilm = hasMovie(status) && !params.has('live');
 let captions = (params.get('cc') ?? saved('mv-captions')) !== '0';
@@ -201,16 +203,18 @@ function startTrack() {
     }
   });
 }
+const masterTrack=audio.src;
+const originalTrack=new URL('./audio/source.mp3',import.meta.url).href;
 function setTrack() {
   const t = position(), playing = isPlaying(), rate = media.playbackRate;
   applySound();
   if(isFilm) {
     if(!original) { audio.pause(); return }
-    if(!audio.src.endsWith('/source.mp3')) audio.src='/audio/source.mp3';
+    if(audio.src!==originalTrack) audio.src=originalTrack;
     if(playing && t<AUDIO_DURATION) { movie.pause(); resume() }
   } else {
     audio.defaultPlaybackRate = rate;
-    audio.src = original ? '/audio/source.mp3' : '/audio/master.m4a';
+    audio.src = original ? originalTrack : masterTrack;
     audio.playbackRate = rate;
     audio.currentTime = Math.min(t,AUDIO_DURATION);
     if(playing && !tail) resume();
@@ -344,7 +348,7 @@ function pictureReady() {
   releaseHeldFrame();
   notice('');
 }
-const previewURL='/preview.js';
+const previewURL=new URL('./preview.js',import.meta.url).href;
 let liveReady:ReturnType<typeof createPreview>|undefined;
 let selection=0,forceMain=false,previewMain=false;
 function releasePreview() {
@@ -393,13 +397,14 @@ async function showVersion() {
   const request=++selection, live=!display.setCaptions(captions);
   cc.setAttribute('aria-pressed',String(captions));
   cc.title=(captions?'关闭字幕':'显示字幕')+' (C)';
-  const master=captions?'/film.mp4':'/clean.mp4';
-  download.hidden=!display.hasMaster(captions);
-  download.href=master;
-  download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
-  download.title='下载'+(captions?'带字幕':'无字幕')+'的 1080p60 原片，播放画质不影响下载。';
-  download.setAttribute('aria-label',captions?'下载成片，带字幕，1080p60':'下载无字幕版，1080p60');
-  download.textContent=(captions?'下载成片':'下载无字幕')+' ↓';
+  if(!staticSite) {
+    download.hidden=!display.hasMaster(captions);
+    download.href=captions?'/film.mp4':'/clean.mp4';
+    download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
+    download.title='下载'+(captions?'带字幕':'无字幕')+'的 1080p60 原片，播放画质不影响下载。';
+    download.setAttribute('aria-label',captions?'下载成片，带字幕，1080p60':'下载无字幕版，1080p60');
+    download.textContent=(captions?'下载成片':'下载无字幕')+' ↓';
+  }
   $('badge').textContent = live ? '实时预览 · Three.js' : `成片 · ${display.rate} FPS`;
   // An older preview server, or a folder with only the captioned export,
   // can keep its movie as the clock and use the renderer for the clean view.
@@ -454,11 +459,15 @@ async function showVersion() {
   // Initial startup seeks to restore below. Do not build frame zero first.
   if(lastFrame>=0 || request>1) draw(position(),true);
 }
+function syncParams() {
+  // Consuming a timestamp or switching captions must keep a direct #about link.
+  history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:'')+location.hash);
+}
 function saveCaptions() {
   saved('mv-captions',Number(captions));
   if(params.has('cc')) {
     params.set('cc',String(Number(captions)));
-    history.replaceState(null,'',location.pathname+'?'+params);
+    syncParams();
   }
 }
 function toggleCaptions() {
@@ -649,7 +658,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
 });
 window.addEventListener('resize',drawProgress);
-setInterval(async()=>{
+if(!staticSite)setInterval(async()=>{
   const next=await getStatus().catch(()=>null);
   if(next && (next.stamp!==status.stamp || next.film!==status.film || next.clean!==status.clean ||
     next.film4k!==status.film4k || next.clean4k!==status.clean4k ||
@@ -674,12 +683,12 @@ draw(restore,true);
 onPlayback();
 if(params.has('t')) {
   params.delete('t');
-  history.replaceState(null,'',location.pathname+(params.size?'?'+params:''));
+  syncParams();
 }
 const sources=$<HTMLDetailsElement>('sources');
 sources.addEventListener('toggle',()=>{
   if(sources.open) buildSources($('references'));
   else $('references').replaceChildren();
 });
-bindPanels(wantsPlayback,pause,resume);
+bindPanels(wantsPlayback,pause,resume,staticSite);
 (window as any).film = film ?? null;

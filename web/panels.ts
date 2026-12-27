@@ -30,15 +30,17 @@ export function showRevision(revision:string) {
   };
 }
 
-export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>void):void {
+export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>void, staticSite:boolean):void {
   const player=document.getElementById('player')!;
   const aboutLinks=player.querySelectorAll<HTMLAnchorElement>('a[aria-controls="aboutPage"]');
   const settings=document.getElementById('settings') as HTMLButtonElement;
   const about=document.getElementById('aboutPage') as HTMLDialogElement;
   const panel=document.getElementById('settingsPanel') as HTMLDialogElement;
+  // The local server accepts deep paths. Static hosting shares one HTML document.
   const aboutPath='/2178/about';
-  const atAbout=()=>location.pathname.replace(/\/$/,'')===aboutPath;
-  const suffix=()=>location.search+location.hash;
+  const atAbout=()=>staticSite ? location.hash==='#about' : location.pathname.replace(/\/$/,'')===aboutPath;
+  const aboutURL=()=>staticSite ? location.pathname+location.search+'#about' : aboutPath+location.search+location.hash;
+  const playerURL=()=>staticSite ? location.pathname+location.search : '/2178'+location.search+location.hash;
   let resumeAfter=false, returning=false;
 
   function reflect() {
@@ -102,7 +104,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   // Back and Forward use the same playback transition as the close button.
   function route() {
     returning=false;
-    for(const link of aboutLinks) link.href=aboutPath+suffix();
+    for(const link of aboutLinks) link.href=aboutURL();
     if(atAbout()) {
       if(about.open) return;
       if(panel.open) hide(panel);
@@ -121,14 +123,14 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
       history.back();
     } else {
       // A direct link may have come from a different site.
-      history.replaceState(history.state,'','/2178'+suffix());
+      history.replaceState(history.state,'',playerURL());
       route();
     }
   }
   for(const link of aboutLinks) {
-    link.addEventListener('pointerdown',()=>{link.href=aboutPath+suffix()});
+    link.addEventListener('pointerdown',()=>{link.href=aboutURL()});
     link.addEventListener('click',e=>{
-      link.href=aboutPath+suffix();
+      link.href=aboutURL();
       if(e.button!==0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       e.preventDefault();
       if(!atAbout()) history.pushState({catchTheDotAbout:true},'',link.href);
@@ -136,6 +138,7 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
     });
   }
   window.addEventListener('popstate',route);
+  if(staticSite)window.addEventListener('hashchange',route);
 
   for(const dialog of [about,panel]) {
     const close=()=>dialog===about ? leaveAbout() : hide(panel);
