@@ -9,7 +9,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'tools/serve.mjs', 'web/index.html', 'web/render.html',
-    '.work/live/live.js', '.work/live/render.js',
+    '.work/live/live.js', '.work/live/preview.js', '.work/live/render.js',
     'public/cover.webp', 'public/fonts/Block.woff2', 'public/fonts/Page.woff2',
     'public/audio/source.mp3', 'public/audio/master.m4a',
     'LICENSE', 'THIRD_PARTY_NOTICES.md', 'public/fonts/OFL.txt',
@@ -17,21 +17,32 @@ FILES = (
 )
 README = """Catch the Dot · 稳稳地接住你 · v{version}
 
-完整解压后，在本目录打开终端，使用 Node.js 24 运行
+开始播放
+安装 Node.js 24，完整解压播放器，保留隐藏目录 .work。
+Windows 双击 start.cmd。macOS 或 Linux 在解压目录打开终端，运行 sh start.command。
+各平台也可以直接在该目录运行 node tools/serve.mjs。
 
-    node tools/serve.mjs
+用支持 WebGL2 的浏览器打开 http://localhost:7522/2178
+播放时请保留终端窗口，看完后在终端按 Ctrl+C 关闭服务。
+服务只在本机运行。播放可离线使用，「关于」里的外部链接需要联网。
 
-Windows 也可双击 start.cmd。macOS 和 Linux 可在终端运行 sh start.command。
-打开 http://localhost:7522/2178 ，播放期间保留终端。按 Ctrl+C 关闭服务。
-服务仅监听本机。播放无需联网，关于页的外部资料链接需要联网。
+播放控制
+空格播放或暂停，C 开关字幕，F 切换全屏，M 静音或恢复声音。
+在底部章节菜单按场景名跳转。右上角可切换原曲和增响版。
+点底栏的 FPS 按钮，画面左上角会显示实测帧率、最高值（HI）和最低值（LO）。再点一次收起。
 
-这个包使用浏览器实时绘制，不含预渲染的 MP4。请使用支持 WebGL2 的浏览器。
-如果播放不流畅，可以在设置中选择 720p、30 fps。
+播放设置
+包内不含 MP4，浏览器会实时绘制画面。没有对应母版时，网页不显示下载按钮。
+「优化模式」默认开启，优先在后台预绘。
+如果画面异常，可切到「标准模式」，改用主线程绘制。播放卡顿时可试试 720p、30 FPS。
+这些设置只影响网页播放。要导出 MP4，请在完整工程目录运行 npm run render。
+向导可以先估算用时，也能导出 5 秒样片。详细步骤见完整工程里的 docs/production.md。
 
-如果已有成片，可以在本目录新建 out 文件夹，放入下列两个文件后刷新。
+已有成片时
+在解压目录新建 out 文件夹，放入以下文件后刷新网页，播放器会优先播放成片。
     稳稳地接住你 - MV.mp4
     稳稳地接住你 - 无字幕.mp4
-如有同批次的其他清晰度，可将 media 文件夹放入 out 并保留文件修改时间。
+如有同批次的其他画质版本，将 media 文件夹一并复制到 out 下，保留文件修改时间。
 
 代码许可见 LICENSE。音乐、歌词、成片、商标和其他素材授权见 THIRD_PARTY_NOTICES.md。
 """

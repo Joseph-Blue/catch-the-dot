@@ -3,13 +3,14 @@ import {frameMeter} from './meter';
 import {bindPanels} from './panels';
 import {buildSources} from './sources';
 import {chapters, getChapter} from '../src/chapters';
-import {edition} from '../src/engine';
-import {createPreview} from './preview';
+import {chapterLabel} from './chapter-titles';
+import type {createPreview} from './preview';
 import {AUDIO_DURATION, clamp, DURATION, FPS, FRAMES} from '../src/time';
 import {createWaveform} from './waveform';
 import {version} from '../package.json';
 
 declare const __WEB_NOTICES__:string;
+declare const __PROJECT_REVISION__:string;
 
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const player = $('player'), screen = $('screen');
@@ -26,10 +27,7 @@ const isFilm = !!status.film && !params.has('live');
 let hasClean = !!status.clean;
 let captions = (params.get('cc') ?? saved('mv-captions')) !== '0';
 const media = isFilm ? movie : audio;
-const display=displayChoices(isFilm,status.media??[],hasClean,()=>{
-  meter.reset();
-  void showVersion();
-});
+const display=displayChoices(isFilm,status.media??[],hasClean,()=>void showVersion());
 if(!isFilm && Number(params.get('w')))display.customWidth(clamp(Math.round(Number(params.get('w'))/16)*16,320,3840));
 const step=()=>FPS/display.rate;
 let film:Awaited<ReturnType<typeof createPreview>> | undefined;
@@ -60,17 +58,18 @@ const icon = (button:HTMLElement,path:string,label:string) => {
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   button.setAttribute('aria-label',label);
 };
-// The editor keeps the song titles. Public navigation only gives time and
-// position, including when scrubbing ahead with captions turned off.
-const chapterLabel=(index:number)=>'第 '+String(index+1).padStart(2,'0')+' 段';
 chapters.forEach(([time],i)=>select.add(new Option(clock(time)+'  '+chapterLabel(i),String(time))));
 $('playerVersion').textContent=$('projectVersion').textContent='v'+version;
+$('projectRevision').textContent=__PROJECT_REVISION__;
 $('licenseText').textContent=__WEB_NOTICES__;
 $('length').textContent = '/ '+clock(DURATION);
 $('runtime').textContent=FPS+' FPS · '+clock(DURATION);
 stage.hidden = isFilm;
 movie.hidden = !isFilm;
-const meter=frameMeter(movie,$('fps'));
+const meter=frameMeter(movie,()=>({
+  width:display.width,height:display.width*9/16,rate:display.rate,
+  mode:movie.hidden ? (film?.worker?'后台预绘':'主线程') : '成片',
+}));
 notice('载入中…');
 
 // MP4 has the complete timeline. Only live rendering needs a clock after
@@ -94,9 +93,10 @@ function pause() {
   if(!tail) media.pause();
   else if(isPlaying()) setTail(position(),false);
 }
-let lastFrame = -1, lastChapter = -1, raf = 0;
+let lastFrame = -1, lastChapter = -1;
 const paintWaveform=createWaveform(progress);
-function drawProgress(t:number) {
+function drawProgress() {
+  const t=(lastFrame>=0 ? lastFrame : Math.floor(frameAt(position())/step())*step())/FPS;
   paintWaveform(t,clock(t)+' '+chapterLabel(getChapter(t)));
 }
 function displayFrame(f:number,force=false) {
@@ -110,9 +110,10 @@ function displayFrame(f:number,force=false) {
 }
 function painted(f:number) {
   if(stage.hidden)return;
+  held.hidden=true;
   stage.removeAttribute('aria-busy');
   if(msg.textContent==='载入中…')notice('');
-  if(lastFrame!==f && isPlaying()&&!document.hidden)meter.paint();
+  if(lastFrame!==f && isPlaying()&&!document.hidden)meter.paint(f);
   displayFrame(f,lastFrame===f);
   if(playWhenReady){
     playWhenReady=false;
@@ -148,6 +149,7 @@ function applySound() {
   audio.muted = quiet || (isFilm && !original);
   movie.volume = audio.volume = volume;
   vol.value = String(muted ? 0 : volume);
+  vol.setAttribute('aria-valuetext',Math.round(+vol.value*100)+'%');
   icon(sound, 'M2 9h5l5-5v16l-5-5H2z'+(quiet
     ? 'M15 8l3 3 3-3 1 1-3 3 3 3-1 1-3-3-3 3-1-1 3-3-3-3z'
     : 'M15 8q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z'),
@@ -225,25 +227,58 @@ function seek(time:number) {
   draw(t);
   if(resumeAudio) resume();
 }
-function tick() {
-  const t=position();
+// Match the transport to the picture the compositor is about to show.
+// The original soundtrack still follows the media clock, not callback timing.
+let canFollowVideo=typeof movie.requestVideoFrameCallback==='function' &&
+  typeof movie.cancelVideoFrameCallback==='function';
+let raf:number|undefined,videoTick:number|undefined;
+function cancelTick() {
+  if(raf!==undefined)cancelAnimationFrame(raf);
+  if(videoTick!==undefined)movie.cancelVideoFrameCallback(videoTick);
+  raf=videoTick=undefined;
+}
+function scheduleTick() {
+  if(!isPlaying() || document.hidden || raf!==undefined || videoTick!==undefined)return;
+  if(display.optimized && !movie.hidden && canFollowVideo) {
+    try {
+      const id=movie.requestVideoFrameCallback((_,frame)=>{
+        if(videoTick!==id)return;
+        videoTick=undefined;
+        if(!movie.seeking && isPlaying())tick(frame.mediaTime);
+        else scheduleTick();
+      });
+      videoTick=id;
+      return;
+    } catch {
+      canFollowVideo=false;
+      updateModeHint();
+    }
+  }
+  raf=requestAnimationFrame(()=>{raf=undefined;tick(position())});
+}
+function tick(t:number) {
   if(tail && t>=DURATION) { setTail(DURATION,false); return }
   draw(t);
   syncTrack();
-  if(isPlaying()) raf=requestAnimationFrame(tick);
+  scheduleTick();
 }
+document.addEventListener('visibilitychange',()=>{
+  cancelTick();
+  if(document.hidden)film?.suspend();
+  else {draw(position(),true);scheduleTick()}
+});
 let wasPlaying=false;
 function onPlayback() {
   // A missing file can fire a pause before its error handler runs.
   if(!media.error) wasPlaying=isPlaying();
-  cancelAnimationFrame(raf);
+  cancelTick();
   if(!isPlaying()) {
     meter.reset();
     icon(play,'M6 3L21 12L6 21Z','播放');
     draw();
   } else {
     icon(play,'M5 4h5v16H5zm9 0h5v16h-5z','暂停');
-    raf=requestAnimationFrame(tick);
+    scheduleTick();
   }
 }
 function resume() {
@@ -296,47 +331,84 @@ function loadMovie(src:string) {
   if(playing) resume();
 }
 function pictureReady() {
-  if(movie.seeking || movie.readyState<2) return;
+  if(movie.hidden || movie.seeking || movie.readyState<2) return;
   held.hidden=true;
-  if(!movie.hidden) notice('');
+  notice('');
 }
+const previewURL='/preview.js';
 let liveReady:ReturnType<typeof createPreview>|undefined;
-let selection=0,forceMain=false;
-function useMainThread(err:unknown) {
-  console.warn('浏览器无法在后台绘制，改用主线程预览。',err);
-  forceMain=true;
-  film=liveReady=undefined;
-  // Once a canvas has a bitmap renderer it cannot also own a WebGL context.
-  const fresh=stage.cloneNode(false) as HTMLCanvasElement;
-  stage.replaceWith(fresh);
-  stage=fresh;
-  void showVersion();
+let selection=0,forceMain=false,previewMain=false;
+function releasePreview() {
+  if(!liveReady)return;
+  const previous=stage;
+  // WebGL and bitmaprenderer cannot share a canvas. Retire the old context
+  // even if a new selection arrived while its fonts were still loading.
+  stage=previous.cloneNode(false) as HTMLCanvasElement;
+  previous.replaceWith(stage);
+  void liveReady.then(old=>{
+    old.dispose();
+    if(!old.worker)previous.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  },()=>{});
+  liveReady=film=undefined;
+  (window as any).film=null;
+}
+function initPreview(canvas:HTMLCanvasElement,main:boolean) {
+  const failed=(err:unknown)=>{
+    if(canvas!==stage)return;
+    console.warn('浏览器无法在后台绘制，改用主线程预览。',err);
+    forceMain=true;
+    void showVersion();
+  };
+  return import(previewURL).then(({createPreview}:typeof import('./entry'))=>
+    createPreview(canvas,f=>{if(canvas===stage)painted(f)},failed,main));
+}
+function updateModeHint() {
+  const hint=$('modeHint');
+  if(!movie.hidden){
+    hint.textContent=display.optimized && canFollowVideo
+      ? '画面更新时同步刷新进度条和帧号。'
+      : '按屏幕刷新节奏更新进度条和帧号。';
+  }else if(film?.worker){
+    hint.textContent='后台预绘后续画面，按音频进度显示。';
+  }else{
+    hint.textContent=display.optimized
+      ? '当前浏览器无法后台预绘，已改用主线程。'
+      : '主线程按播放进度逐帧绘制。';
+  }
 }
 async function showVersion() {
   const request=++selection, live=!isFilm || (!captions && !hasClean);
+  display.setCaptions(live || captions);
   cc.setAttribute('aria-pressed',String(captions));
   cc.title=(captions?'关闭字幕':'显示字幕')+' (C)';
   const master=captions?'/film.mp4':'/clean.mp4';
   download.hidden=captions?!status.film:!hasClean;
   download.href=master;
   download.download='稳稳地接住你 - '+(captions?'MV':'无字幕')+'.mp4';
-  download.setAttribute('aria-label',captions?'下载成片':'下载无字幕版');
+  download.title='下载'+(captions?'带字幕':'无字幕')+'的 1080p60 原片，播放画质不影响下载。';
+  download.setAttribute('aria-label',captions?'下载成片，带字幕，1080p60':'下载无字幕版，1080p60');
   download.textContent=(captions?'下载成片':'下载无字幕')+' ↓';
-  $('badge').textContent = live ? edition : `成片 · ${display.rate} FPS`;
+  $('badge').textContent = live ? '实时预览 · Three.js' : `成片 · ${display.rate} FPS`;
   // An older preview server, or a folder with only the captioned export,
   // can keep its movie as the clock and use the renderer for the clean view.
   if(isFilm) loadMovie(display.src(live||captions));
   if(live) {
     try {
-      if(liveReady && stage.width!==display.width){
-        const old=await liveReady;
-        if(request!==selection)return;
-        old.dispose(); film=undefined; liveReady=undefined;
+      const main=forceMain || !display.optimized;
+      if(liveReady && (stage.width!==display.width || main!==previewMain)){
+        if(film && lastFrame>=0 && !stage.hidden && held.hidden){
+          held.width=stage.width;held.height=stage.height;
+          held.getContext('2d')!.drawImage(stage,0,0);
+          held.hidden=false;
+        }
+        releasePreview();
       }
       if(!liveReady) {
         stage.width=display.width;
         stage.height=stage.width*9/16;
-        liveReady=createPreview(stage,painted,useMainThread,forceMain);
+        stage.setAttribute('aria-busy','true');
+        previewMain=main;
+        liveReady=initPreview(stage,main);
       }
       const next=await liveReady;
       if(request!==selection)return;
@@ -345,7 +417,7 @@ async function showVersion() {
     }
     catch(err) {
       if(request!==selection) return;
-      film=liveReady=undefined;
+      releasePreview();
       console.error(err);
       if(isFilm) {
         captions=true;
@@ -358,12 +430,13 @@ async function showVersion() {
       }
       return;
     }
-    if(request!==selection) return;
-    held.hidden=true;
-  }else film?.suspend();
-  if(stage.hidden===live)meter.reset();
+  }else releasePreview();
   stage.hidden=!live;
   movie.hidden=live;
+  updateModeHint();
+  meter.reset();
+  cancelTick();
+  scheduleTick();
   if(!live) pictureReady();
   // Initial startup seeks to restore below. Do not build frame zero first.
   if(lastFrame>=0 || request>1) draw(position(),true);
@@ -480,16 +553,13 @@ function watchPicker() {
   window.setTimeout(check,80);
 }
 select.onpointerdown=watchPicker;
-select.onkeydown=e=>{
-  if(['Space','Enter','F4'].includes(e.code) || e.altKey && e.code==='ArrowDown') watchPicker();
-};
 select.onblur=()=>{picking=false};
 function displayFull(enabled:boolean) {
   player.classList.toggle('expanded',enabled);
   fullscreen.title = (enabled?'退出全屏':'全屏')+' (F)';
   fullscreen.setAttribute('aria-label',enabled?'退出全屏':'全屏');
   wake();
-  drawProgress(position());
+  drawProgress();
 }
 async function full() {
   try {
@@ -549,6 +619,9 @@ window.addEventListener('keydown',e=>{
   if(e.target===select || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
   if(e.target===vol && ['ArrowRight','ArrowLeft','Home','End'].includes(e.code)) return;
   switch(e.code) {
+    case 'ArrowUp': case 'ArrowDown':
+      if(e.target!==progress)return;
+      seek(position()+(e.code==='ArrowUp'?1:-1)*(e.shiftKey?10:3));break;
     case 'Space': if(!e.repeat) toggle(); break;
     case 'KeyC': if(!e.repeat) toggleCaptions(); break;
     case 'KeyF': if(!e.repeat) void full(); break;
@@ -565,10 +638,11 @@ window.addEventListener('keydown',e=>{
   }
   e.preventDefault();
 });
-window.addEventListener('resize',()=>drawProgress(position()));
+window.addEventListener('resize',drawProgress);
 setInterval(async()=>{
   const next=await getStatus().catch(()=>null);
-  if(next && (next.stamp!==status.stamp || next.film!==status.film || next.clean!==status.clean)) {
+  if(next && (next.stamp!==status.stamp || next.film!==status.film || next.clean!==status.clean ||
+    next.media?.join()!==status.media?.join())) {
     update.hidden=false;
     if(next.film && !status.film) {
       download.hidden=!captions&&!next.clean;

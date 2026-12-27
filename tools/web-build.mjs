@@ -1,6 +1,9 @@
 // Share the same notices between the production player and its isolated tests.
 // Read licenses from the exact installed packages without serving node_modules.
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {revision} from './export/version.mjs';
 const license=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8').trim();
 const notices=[
   'Catch the Dot\n'+license('LICENSE'),
@@ -17,6 +20,28 @@ const fonts=[
 export const webBuildOptions={
   bundle:true, format:'esm', target:'chrome120', minify:true,
   define:{'process.env.NODE_ENV':'"production"'},
-  // Both live.js and the frame renderer carry the licenses of the code they use.
+  // All standalone bundles carry the license notices.
   banner:{js:'const __WEB_NOTICES__ = '+JSON.stringify(notices+'\n\n'+fonts)+';'},
 };
+
+// The transport uses the track length and the small waveform. Keep the
+// per-frame energy, kick and high-frequency curves in the WebGL bundles.
+const transportAudio={
+  name:'transport-audio',
+  setup(api){
+    api.onLoad({filter:/[\\/]src[\\/]data[\\/]features\.json$/},({path})=>{
+      const {duration,wave}=JSON.parse(readFileSync(path,'utf8'));
+      return {contents:JSON.stringify({duration,wave}),loader:'json'};
+    });
+  },
+};
+
+export async function buildPlayer(outdir,inspect=false){
+  const scenes={preview:'web/entry.ts'};
+  if(inspect)scenes.render='web/render.ts';
+  await build({...webBuildOptions,outdir,entryPoints:scenes});
+  const root=fileURLToPath(new URL('../',import.meta.url));
+  const define={...webBuildOptions.define,__PROJECT_REVISION__:JSON.stringify(revision(root))};
+  await build({...webBuildOptions,define,outdir,entryPoints:{live:'web/live.ts'},plugins:[transportAudio]});
+  return [...Object.keys(scenes),'live'];
+}

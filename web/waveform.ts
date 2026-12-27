@@ -4,7 +4,7 @@ import {AUDIO_DURATION, DURATION} from '../src/time';
 
 export function createWaveform(progress:HTMLCanvasElement) {
   const ctx=progress.getContext('2d')!;
-  let w=0,h=0,dpr=0,barWidth=0,previous=-1,fraction=0;
+  let w=0,h=0,dpr=0,barWidth=0,previous=-1,previousBar=-1,fraction=0;
   let bars:{x:number,y:number,height:number}[]=[],ticks:number[]=[];
   let inside=new Uint8Array(0);
   let percent=-1,label='';
@@ -13,25 +13,28 @@ export function createWaveform(progress:HTMLCanvasElement) {
   // to whole strokes so antialiased edges survive repeated passes and seeks.
   function paint() {
     if(!w || !h) return;
-    const x=fraction*w;
-    if(x===previous) return;
-    let left=previous<0 ? 0 : Math.max(0,Math.floor(Math.min(previous,x,w-2*dpr)));
+    // Quantize just the cursor to a quarter of a device pixel. On a narrow
+    // timeline many frames share a position, but a bar can still change color.
+    const x=Math.round(Math.max(0,Math.min(w-2*dpr,fraction*w))*4)/4;
+    const n=bars.length,played=Math.min(n-1,Math.floor((fraction+Number.EPSILON)*n));
+    if(x===previous && played===previousBar) return;
+    let left=previous<0 ? 0 : Math.floor(Math.min(previous,x));
     let right=previous<0 ? w : Math.min(w,Math.ceil(Math.max(previous,x)+2*dpr));
     while(left>0 && inside[left]) left--;
     while(right<w && inside[right]) right++;
     ctx.clearRect(left,0,right-left,h);
-    const n=bars.length;
     for(let i=Math.floor(left*n/w);i<n && bars[i].x<right;i++) {
       const bar=bars[i];
       if(bar.x<left) continue;
-      ctx.fillStyle=i/n<=fraction ? '#ff5943' : '#605f6a';
+      ctx.fillStyle=i<=played ? '#ff5943' : '#605f6a';
       ctx.fillRect(bar.x,bar.y,barWidth,bar.height);
     }
     ctx.fillStyle='#bab8b1';
     for(const tick of ticks) if(tick>=left && tick<right) ctx.fillRect(tick,0,dpr,h*.13);
     ctx.fillStyle='#fff3dd';
-    ctx.fillRect(Math.min(w-2*dpr,x),0,dpr*1.7,h);
+    ctx.fillRect(x,0,dpr*1.7,h);
     previous=x;
+    previousBar=played;
   }
 
   function resize() {

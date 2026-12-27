@@ -1,5 +1,4 @@
-import {build} from 'esbuild';
-import {webBuildOptions} from './web-build.mjs';
+import {buildPlayer} from './web-build.mjs';
 import puppeteer from 'puppeteer-core';
 import {browserExecutable,gpuArgs} from './chrome.mjs';
 import assert from 'node:assert/strict';
@@ -66,7 +65,7 @@ if(process.platform==='win32'){
 }else await symlink(base+'/public',dir+'/public','dir');
 await stageMovie(base+'/out/'+normal,dir+'/out/'+normal);
 await stageMovie(cleanSrc,dir+'/out/'+clean);
-await build({...webBuildOptions,entryPoints:['web/entry.ts'],outfile:dir+'/.work/live/live.js'});
+await buildPlayer(dir+'/.work/live');
 server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','inherit'],env:{...process.env,PORT:String(port)},cwd:dir});
 await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('test server stopped')})]);
 const index=await (await fetch(url+'/')).text();
@@ -97,14 +96,20 @@ const click=s=>page.click('#'+s);
 const waitReady=()=>page.waitForFunction(()=>window.film!==undefined&&cc.hidden===false&&held.hidden&&
     (movie.hidden?stage.width>0 && !stage.hasAttribute('aria-busy'):movie.readyState>=2&&!movie.seeking)&&msg.hidden);
 const open=async q=>{await page.goto(url+'/'+q,{waitUntil:'domcontentloaded'});await waitReady()};
+const previewLoaded=()=>page.evaluate(()=>performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/preview.js'));
 const shot=label=>page.screenshot({path:own+label+'.jpg',quality:90});
 const value=()=>page.evaluate(()=>{
   let video=!!movie.getAttribute('src'), m=video?movie:audio;
   const source=movie.src.split('/').pop();
   const v=document.getElementById('frames').textContent;
   const elem=document.querySelector('#cc');
-  const geometry=[play,stamp,chapters,sound,cc,full].map(e=>e.getBoundingClientRect());
-  return {src:source,mode:badge.textContent,visible:!movie.hidden,time:m.currentTime,paused:m.paused,frame:v,rate:m.playbackRate,position:sessionStorage.getItem('position'),isCc:elem.getAttribute('aria-pressed')==='true',cached:localStorage.getItem('mv-captions'),audio:mix.textContent,muted:m.muted,vol:m.volume,originalPaused:audio.paused,extraMuted:audio.muted,at:audio.currentTime,aRate:audio.playbackRate,full:!!document.fullscreenElement,ready:m.readyState,seek:m.seeking,held:!held.hidden,dl:download.hidden?'none':download.href.split('/').pop(),name:download.download,width:document.documentElement.scrollWidth,screen:innerWidth,overlap:geometry.some((r,i)=>i&&geometry[i-1].right>r.left+.1),notice:msg.hidden?'':msg.textContent};
+  // Narrow layouts place controls on two rows, in a different visual order.
+  const geometry=Array.from(document.querySelectorAll('footer > :is(button,input,select,time,#frames)'),e=>e.getBoundingClientRect())
+    .filter(r=>r.width && r.height);
+  const overlap=geometry.some((a,i)=>geometry.slice(i+1).some(b=>
+    Math.min(a.right,b.right)-Math.max(a.left,b.left)>.1 &&
+    Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.1));
+  return {src:source,mode:badge.textContent,visible:!movie.hidden,time:m.currentTime,paused:m.paused,frame:v,rate:m.playbackRate,position:sessionStorage.getItem('position'),isCc:elem.getAttribute('aria-pressed')==='true',cached:localStorage.getItem('mv-captions'),audio:mix.textContent,muted:m.muted,vol:m.volume,originalPaused:audio.paused,extraMuted:audio.muted,at:audio.currentTime,aRate:audio.playbackRate,full:!!document.fullscreenElement,ready:m.readyState,seek:m.seeking,held:!held.hidden,dl:download.hidden?'none':download.href.split('/').pop(),name:download.download,width:document.documentElement.scrollWidth,screen:innerWidth,overlap,notice:msg.hidden?'':msg.textContent};
 });
 const expect=async(label,props={},sync=false)=>{
    await waitReady();
@@ -171,6 +176,7 @@ await size(1366,768);
 await open('2178?t=68.98');
 assert.equal(new URL(page.url()).pathname,'/2178');
 await expect('film initial',{...filmOn,frame:at(68.98),paused:true});await shot('on');
+assert.equal(await previewLoaded(),false,'MP4 playback loaded the WebGL renderer');
 const main=await capture();
 await click('cc');await expect('film clean',{...filmOff,frame:at(68.98),paused:true,cached:'0'});await shot('off');
 const alt=await capture();
@@ -201,19 +207,37 @@ await checkEnd('swap last frame',filmOff);
 await key('Period');await expect('no overrun',{frame:last});
 await key('Comma');await expect('penultimate',{frame:label(frames-2)});
 await key('Home');await expect('home',{frame:'#00000'});await click('cc');await expect('swap first frame',{...filmOn,frame:'#00000',paused:true});
-const chapterTimes=await page.evaluate(()=>Array.from(chapters.options,o=>Number(o.value)));
+const cues=await page.$$eval('#chapters option',items=>items.map(o=>({time:Number(o.value),text:o.text})));
+const chapterTimes=cues.map(cue=>cue.time);
 assert.equal(chapterTimes.length,32);
 assert.ok(chapterTimes.every((s,i)=>Math.abs(s*fps-Math.round(s*fps))<1e-6&&(!i||s>chapterTimes[i-1])));
+const titles=cues.map(({time,text})=>{
+ const clock=new Date(time*1000).toISOString().slice(14,19);
+ assert.ok(text.startsWith(clock+' '),text);
+ const title=text.slice(clock.length).trim();
+ assert.match(title,/\p{Script=Han}/u);
+ assert.doesNotMatch(title,/^(?:第\s*\d+\s*段|片段\s*\d+|章节\s*\d+)$/);
+ return title;
+});
+assert.equal(new Set(titles).size,titles.length,'distinct chapter titles');
+const expectChapter=async i=>{
+ const {selected,time,description}=await page.evaluate(()=>({
+   selected:chapters.selectedIndex,time:stamp.textContent,description:progress.getAttribute('aria-valuetext')
+ }));
+ assert.equal(selected,i);
+ assert.equal(description,time+' '+titles[i]);
+};
 assert.ok((await page.$eval('#frames',e=>e.title)).includes(fps+' fps'));
 await click('next');await expect('brass start',{frame:label(Math.ceil(score.beats[36]*fps))});
 await click('next');await expect('title start',{frame:label(Math.ceil(score.beats[56]*fps))});
 await click('back');await expect('previous chapter',{frame:label(Math.ceil(score.beats[36]*fps))});
-assert.deepEqual(await page.$$eval('#chapters option',items=>items.map(o=>o.text.trim().replace(/^\d\d:\d\d\s+/,''))),
-  chapterTimes.map((_,i)=>'第 '+String(i+1).padStart(2,'0')+' 段'));
+await expectChapter(1);
 await page.select('#chapters',String(chapterTimes[22]));
 await expect('seven strokes lead-in',{frame:label(Math.ceil(score.beats[459]*fps))});
+await expectChapter(22);
 await page.select('#chapters',String(chapterTimes.at(-1)));
 await expect('last chapter',{frame:label(Math.ceil(score.beats[652]*fps))});
+await expectChapter(chapterTimes.length-1);
 await playOut('mastered track end','cc=1',filmOn);
 await playOut('original track end','cc=0&original',{...filmOff,audio:'原曲'});
 await open('?t=206.5&cc=0');
@@ -253,6 +277,7 @@ await page.removeScriptToEvaluateOnNewDocument(delayWorker.identifier);
 // Reuse a live dialog across seeks. A stale texture still shows the right
 // frame number, so compare the actual pixels with a cold, main-thread draw.
 await open('?live&t=95.5&w=960&cc=1');
+assert.equal(await previewLoaded(),true,'live preview did not fetch the renderer');
 const coldDialog=await capture();
 await page.evaluate(()=>{audio.currentTime=96.5});
 await page.waitForFunction(label=>document.getElementById('frames').textContent===label&&!audio.seeking,{},at(96.5));
@@ -281,6 +306,31 @@ await key('Comma');await expect('live reverse',{frame:at(206.5,1)});
 await click('mix');await key('Space');await wait(300);await click('cc');await wait(200);
 await expect('live playing',{audio:'原曲',isCc:false,paused:false});
 await key('Space');await expect('live paused',{paused:true});
+// An odd cut is visible one source frame later at 30 fps. Compare the
+// actual live images, including when the chapter title crosses the cut.
+const odd=chapterTimes.findIndex(t=>Math.round(t*fps)%2===1);
+assert.ok(odd>0);
+const cut=String(chapterTimes[odd]),start=Math.round(chapterTimes[odd]*fps);
+const setRate=async rate=>{
+ await click('settings');
+ await page.click('#settingsPanel [data-option="rate"] button[value="'+rate+'"]');
+ await key('Escape');
+ await waitReady();
+};
+await page.select('#chapters',cut);
+await expect('live chapter at 60 fps',{frame:label(start),paused:true});
+await expectChapter(odd);
+await key('Period');await expect('live next sample',{frame:label(start+1)});
+const reference=await capture();
+await key('Home');await expect('live home',{frame:label(0)});
+await setRate(30);
+await page.select('#chapters',cut);
+await expect('live chapter at 30 fps',{frame:label((start+1)/2),paused:true});
+await expectChapter(odd);
+assert.ok(compare(reference,await capture())<.5,'30 fps chapter differs from matching 60 fps picture');
+await key('Comma');await expect('live before cut',{frame:label((start-1)/2)});
+await expectChapter(odd-1);
+await setRate(60);
 await open('?cc=1&t=206.5&w=960');
 await key('Space');await wait(280);
 await unlink(dir+'/out/'+clean);
@@ -289,8 +339,10 @@ await expect('clean removed during playback',{visible:false,src:'film.mp4',dl:'n
 await key('Space');
 await open('?cc=1&t=206.5&w=960');
 await expect('only main',{...filmOn,frame:at(206.5)});
+assert.equal(await previewLoaded(),false,'renderer loaded before the clean view was requested');
 await click('cc');await page.waitForFunction(()=>!stage.hidden);
 await expect('clean hybrid',{visible:false,src:'film.mp4',frame:at(206.5),dl:'none',isCc:false});
+assert.equal(await previewLoaded(),true,'missing clean export did not trigger the renderer');
 await key('Space');await wait(200);await click('cc');
 await expect('hybrid return',{...filmOn,paused:false});
 await unlink(dir+'/out/'+normal);

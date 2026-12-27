@@ -1,6 +1,6 @@
 {
   "name": "catch-the-dot",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "publish:preview": "node tools/publish.mjs",
     "preview": "npm run publish:preview && node tools/serve.mjs",
+    "render": "node tools/export.mjs",
     "frames": "node tools/render.mjs"
   },
   "dependencies": {

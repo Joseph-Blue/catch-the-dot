@@ -25,10 +25,30 @@ button:hover,a:hover{color:#ff674f}
 :focus-visible{outline:2px solid #ff674f;outline-offset:2px}
 svg{width:22px;height:22px;fill:currentColor;display:block}
 #play svg{width:26px;height:26px}
-#screen{position:relative;aspect-ratio:16/9;background:#060607;overflow:hidden;cursor:pointer;touch-action:manipulation;user-select:none}
+#screen{position:relative;container-type:size;aspect-ratio:16/9;background:#060607;overflow:hidden;cursor:pointer;touch-action:manipulation;user-select:none}
 #stage,#held,video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+/* Anchor to the 16:9 picture, including letterboxing and pillarboxing. */
+#fpsOverlay{
+ --inset:clamp(8px,1.45cqw,24px);
+ --header:0px;
+ position:absolute;pointer-events:none;
+ left:calc(max(0px,(100cqw - 177.778cqh)/2) + var(--inset));
+ top:calc(max(var(--header),(100cqh - 56.25cqw)/2) + var(--inset));
+ font:600 clamp(11px,1.25cqw,17px)/1.45 ui-monospace,"Liberation Mono","Noto Sans CJK SC",monospace;
+ color:white;white-space:nowrap;font-variant-numeric:tabular-nums;
+ text-shadow:0 1px 2px #000,0 0 4px #000;
+ -webkit-text-stroke:1.8px #000a;paint-order:stroke fill
+}
+#fpsOverlay div{display:flex;align-items:baseline;gap:1.15em}
+#fps{font-size:1.25em;min-width:8ch}
+#fpsHigh,#fpsLow{display:inline-block;min-width:4ch}
+#fpsOverlay .high{color:#a9ffe1}
+#fpsOverlay .low{color:#ffca9d}
+#fpsTime{min-width:10ch}
+#fpsInfo{color:#f4eff0}
+.expanded:not(.idle) #fpsOverlay{--header:48px}
 #msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff2df;background:#15141de8;padding:8px 16px;border-radius:5px;text-align:center;pointer-events:none}
-#transport{position:relative}
+#transport{position:relative;container-type:inline-size}
 #progress{display:block;width:100%;height:39px;margin:7px 0 3px;cursor:crosshair;touch-action:none}
 .tip{position:absolute;bottom:calc(100% + 7px);padding:5px 9px;border-radius:4px;background:#15141def;color:#fff6e5;white-space:nowrap;pointer-events:none}
 footer{gap:10px;min-height:38px}
@@ -60,6 +80,7 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
 .expanded.idle #screen{cursor:none}
 @media(max-width:780px){
  main{width:100vw;min-width:0}
+ main:not(.expanded) #screen{max-width:calc((100dvh - 165px)*1.77778);margin-inline:auto}
 }
 @media(max-width:895px),(max-height:660px){
  small,#vol{display:none}
@@ -86,19 +107,26 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
  #download{font-size:0}
  #download:after{content:'下载 ↓';font-size:11px}
 }
-@media(orientation:landscape) and (max-height:515px){
- main{width:min(100vw,calc((100dvh - 100px)*1.77778));min-width:min(485px,100vw);margin:0}
+@media(max-height:515px){
+ main{width:min(100vw,calc((100dvh - 100px)*1.77778));min-width:min(540px,100vw);margin:0}
+ main:not(.expanded) #screen{max-width:calc((100dvh - 100px)*1.77778);margin-inline:auto}
  header{margin-bottom:4px}
  #progress{height:22px;margin:2px 0}
  footer{min-height:30px}
  .expanded header{padding-block:8px 20px}
+ .expanded:not(.idle) #fpsOverlay{--header:36px}
  .expanded #transport{padding-bottom:max(6px,env(safe-area-inset-bottom))}
 }
+@media(max-width:515px) and (max-height:515px){
+ main:not(.expanded) #screen{max-width:calc((100dvh - 135px)*1.77778)}
+}
 #aboutLink{font-size:13px}
-#frames,#fps{font:12px ui-monospace,"Liberation Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
-#frames{min-width:6ch}
-#fps{color:#ffbaa7;min-width:9.6ch;text-align:left}
-#fps:before{content:"";display:inline-block;width:1px;height:.85em;background:#514e56;vertical-align:-1px;margin-right:8px}
+#frames{min-width:6ch;white-space:nowrap}
+#fpsToggle{font:700 12px ui-monospace,"Liberation Mono",monospace;letter-spacing:.04em;min-height:34px;min-width:38px;position:relative;isolation:isolate;color:#d0cdd5}
+#fpsToggle:before{content:"";position:absolute;z-index:-1;width:34px;height:19px;border-radius:5px;border:1px solid;opacity:.58}
+#fpsToggle:hover{color:#ff7f65}
+#fpsToggle[aria-pressed=true]{color:#190f0c}
+#fpsToggle[aria-pressed=true]:before{opacity:1;background:#ff684f;border-color:#ff684f}
 #settings{font:600 12px ui-monospace,"Liberation Mono",monospace;gap:6px;color:#fff4e3;min-height:36px}
 #settings:hover,#settings[aria-expanded=true]{color:#ff785f}
 #settings svg{width:19px;height:19px}
@@ -118,7 +146,16 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .choices button{flex:1;font-size:13px;border-radius:5px;padding:6px 2px;min-height:32px;min-width:0;font-variant-numeric:tabular-nums}
 .choices [aria-pressed=true]{background:#ff684f;color:#190f0c;font-weight:700}
 .choices button:disabled{opacity:.36;cursor:default;color:inherit}
+#modeHint{font-size:12px;color:#c1bdc6;line-height:1.6;margin:6px 0 13px}
+#modeHint:empty{display:none}
 #settingsInfo{margin-top:15px;padding-top:12px;border-top:1px solid #ffffff17;color:#bcbbc4;font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-height:515px){
+ #settingsPanel{padding:8px 14px}
+ #settingsPanel .dialog-head,#modeHint{margin:0}
+ #settingsPanel .setting{margin-top:5px}
+ .choices button{min-height:28px;padding-block:3px}
+ #settingsInfo{margin-top:8px;padding-top:7px}
+}
 #aboutPage{width:760px;overflow:auto;background:#1b1a20;scrollbar-width:thin}
 #aboutPage .dialog-head{padding:12px 20px;position:sticky;top:0;background:#1b1a20;z-index:1}
 #aboutPage>details{border-top:1px solid #ffffff21;padding:0 22px}
@@ -129,7 +166,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 #aboutPage>details[open]{padding-bottom:22px}
 #sources summary span{font-size:11px;color:#b5b0bc}
 #projectVersion,#playerVersion{font:12px ui-monospace,monospace;color:#ffac91;letter-spacing:0;white-space:nowrap}
-#playerVersion{color:#b9b4bf;margin-left:-6px}
+#playerVersion{color:#b9b4bf;margin-left:-3px}
 #rights{font-size:13px;line-height:1.75;color:#d1cdd7;overflow-wrap:anywhere}
 #rights>summary{font-size:14px}
 #rights a{display:inline;color:#ffae93;text-decoration:underline;text-underline-offset:3px;padding:0;white-space:normal}
@@ -152,6 +189,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .about-body h3{margin:0 0 10px;font-size:19px;letter-spacing:.05em}
 .about-body p{color:#d5d1d3;font-size:13px;line-height:1.85}
 .about-body .tech{margin-top:12px;color:#c5bec8;font:12px/1.7 ui-monospace,"Liberation Mono",monospace}
+#projectRevision{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .about-body .address{display:flex;gap:8px;padding-top:15px}
 .address code{font:13px ui-monospace,"Liberation Mono",monospace;color:#ff886d}
 .about-body dl{border-left:1px solid #ffffff1c;padding-left:22px}
@@ -170,31 +208,41 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 }
 @media(max-width:955px),(max-height:690px){
  #vol,small{display:none}
- #frames,#fps{font-size:11px}
+ #frames{font-size:11px}
  #settings,#aboutLink{font-size:12px}
 }
 @media(max-width:780px),(max-height:590px){
  footer{gap:3px}
  #back,#next,#playerVersion{display:none}
 }
-@media(max-width:625px),(orientation:landscape) and (max-height:430px){
- #transport footer{display:grid;grid-template-columns:auto 109px minmax(0,1fr) auto auto auto auto;gap:4px 3px}
- #transport .spacer{display:none}
- #back,#next{display:none}
+@container (max-width:625px){
+ #transport footer{display:grid;grid-template-columns:auto auto auto minmax(0,1fr) auto auto auto auto;gap:2px 5px}
+ #transport .spacer,#back,#next,#playerVersion,#vol{display:none}
  #play{grid-area:1/1/3/2}
  time{grid-area:1/2;align-self:end}
  #frames{grid-area:2/2;align-self:start;justify-self:start;margin:0}
- #fps{grid-area:2/2;align-self:start;justify-self:start;margin-left:6.8ch;min-width:9ch}
- #fps:before{margin-right:5px}
- #chapters{grid-area:1/3/3/4;width:100%;max-width:none;text-overflow:ellipsis}
+ #fpsToggle{grid-area:1/3/3/4}
+ #chapters{grid-area:1/4/3/5;width:100%;max-width:none;text-overflow:ellipsis}
  #sound,#cc,#settings,#full{grid-row:1/3}
- #sound{grid-column:4}
- #cc{grid-column:5}
- #settings{grid-column:6}
- #full{grid-column:7}
- #playerVersion{display:none}
- #vol{display:none}
+ #sound{grid-column:5}
+ #cc{grid-column:6}
+ #settings{grid-column:7}
+ #full{grid-column:8}
  #stamp,.length{font-size:12px}
+}
+@container (max-width:515px){
+ #transport footer{grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+ time{grid-area:1/1/2/3;align-self:center}
+ #frames{grid-area:1/3;align-self:center;justify-self:center}
+ #chapters{grid-area:1/4/2/7;padding:4px 2px;font-size:12px}
+ #play{grid-area:2/1}
+ #fpsToggle{grid-area:2/2}
+ #sound{grid-area:2/3}
+ #cc{grid-area:2/4}
+ #settings{grid-area:2/5}
+ #full{grid-area:2/6}
+}
+@media(max-width:625px),(orientation:landscape) and (max-height:430px){
  #aboutPage{width:440px}
  .about-body{display:block;padding:18px 20px 22px}
  .about-body dl{border:0;border-top:1px solid #ffffff1c;padding:14px 0 0;margin-top:14px}
@@ -207,17 +255,15 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #cc:before{content:"CC";border:1.5px solid;border-radius:4px;padding:1px 2px;font:700 11px/1.1 sans-serif}
  #cc[aria-pressed=true]:before{background:#ff6b53;color:#100f14;border-color:#ff6b53}
  #cc i{display:none}
- #chapters{font-size:12px}
  #aboutLink{font-size:11px}
 }
 @media(max-width:380px){
  #aboutPage .dialog-head{gap:4px;padding:9px 12px}
  #aboutPage h2{font-size:15px;gap:6px}
- #transport footer{gap:3px 1px;padding:0 2px;grid-template-columns:auto 100px minmax(0,1fr) auto auto auto auto}
+ #transport footer{gap:3px 1px;padding:0 2px}
  #transport button{padding:4px}
  #chapters{padding:4px 0}
  h1 i{display:none}
- #frames,#fps{font-size:10px}
  header{gap:1px}
 }
 @media(max-width:340px){
@@ -240,6 +286,15 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <canvas id="stage" width="1600" height="900"></canvas>
   <video hidden id="movie" playsinline preload="none"></video>
   <canvas hidden id="held" aria-hidden="true"></canvas>
+  <div id="fpsOverlay" role="group" aria-label="播放统计" hidden>
+    <div>
+      <strong id="fps">— FPS</strong>
+      <span class="high">HI <span id="fpsHigh">—</span></span>
+      <span class="low">LO <span id="fpsLow">—</span></span>
+    </div>
+    <div><span id="fpsTime">— ms</span><span id="fpsDrops"></span></div>
+    <span id="fpsInfo"></span>
+  </div>
   <span id="msg" role="status" hidden></span>
 </section>
 <audio id="audio" preload="none" src="/audio/master.m4a"></audio>
@@ -247,27 +302,34 @@ dialog h2{font-size:17px;letter-spacing:.05em}
   <canvas tabindex="0" id="progress" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
   <span id="tip" class="tip" hidden></span>
   <footer>
-    <button id="play" aria-label="播放" title="播放或暂停 (空格)"></button>
+    <button id="play" aria-label="播放" aria-keyshortcuts="Space" title="播放或暂停 (空格)"></button>
     <time><span id="stamp">00:00</span><span class="length" id="length">/ 04:33</span></time>
     <span id="frames" title="当前帧 · 逗号 / 句号逐帧查看"></span>
-    <span id="fps" title="实时播放帧率 · 最近一秒">— FPS</span>
+    <button id="fpsToggle" aria-controls="fpsOverlay" aria-label="显示 FPS" aria-pressed="false" title="显示 FPS">FPS</button>
     <span class="spacer"></span>
-    <button id="back" title="上一段" aria-label="上一段"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
-    <select id="chapters" aria-label="跳转至段落"></select>
-    <button id="next" title="下一段" aria-label="下一段"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>
+    <button id="back" title="上一章" aria-label="上一章"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
+    <select id="chapters" aria-label="跳转到章节"></select>
+    <button id="next" title="下一章" aria-label="下一章"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>
     <span class="spacer"></span>
-    <button id="sound" title="静音 (M)" aria-label="静音"><svg viewBox="0 0 24 24"><path d="M2 9h5l5-5v16l-5-5H2zm13-1q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z"/></svg></button>
+    <button id="sound" title="静音 (M)" aria-label="静音" aria-keyshortcuts="M"><svg viewBox="0 0 24 24"><path d="M2 9h5l5-5v16l-5-5H2zm13-1q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z"/></svg></button>
     <input type="range" min="0" max="1" step="0.01" id="vol" value="1" aria-label="音量">
     <button id="cc" hidden aria-label="字幕" aria-keyshortcuts="C" aria-pressed="true" title="关闭字幕 (C)">字幕<i aria-hidden="true"></i></button>
     <button id="settings" aria-label="播放设置" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></g></svg>
     </button>
     <span id="playerVersion" title="Catch the Dot 版本"></span>
-    <button id="full" title="全屏 (F)" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
+    <button id="full" title="全屏 (F)" aria-label="全屏" aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
   </footer>
 </div>
 <dialog id="settingsPanel" aria-labelledby="settingsTitle">
   <div class="dialog-head"><h2 id="settingsTitle">播放设置</h2><button class="close" aria-label="关闭播放设置">×</button></div>
+  <div class="setting">
+    <span id="modeLabel">模式</span>
+    <div role="group" aria-labelledby="modeLabel" aria-describedby="modeHint" class="choices" data-option="mode">
+      <button value="optimized" aria-pressed="true">优化模式</button><button value="standard" aria-pressed="false">标准模式</button>
+    </div>
+  </div>
+  <p id="modeHint"></p>
   <div class="setting" id="qualityRow">
     <span id="qualityLabel">画质</span>
     <div role="group" aria-labelledby="qualityLabel" class="choices" data-option="quality">
@@ -296,7 +358,10 @@ dialog h2{font-size:17px;letter-spacing:.05em}
       <h3>稳稳地接住你</h3>
       <p>一颗小红球跳上键盘，把你熟悉的 AI 口头禅敲成了一首歌。</p>
       <p class="address"><code>[7522]</code> <code>[2178]</code></p>
-      <p class="tech">Three.js × Remotion<br><span id="projectVersion"></span> · <span id="runtime"></span></p>
+      <p class="tech">Three.js × Remotion<br>
+        <span id="projectVersion"></span> · <span id="runtime"></span><br>
+        Git · <span id="projectRevision"></span>
+      </p>
     </section>
     <dl>
       <dt>原作</dt><dd>十元钱钱</dd>

@@ -6,6 +6,7 @@ const base=fileURLToPath(new URL('..',import.meta.url));
 // o200k_base: 我 [7522] 在 [2178]. Keep the path when scrubbing or sharing a cue.
 const port=Number(process.env.PORT || 7522);
 const locations={'/':'web/index.html','/live.js':'.work/live/live.js','/audio/source.mp3':'public/audio/source.mp3','/audio/master.m4a':'public/audio/master.m4a','/film.mp4':'out/稳稳地接住你 - MV.mp4','/clean.mp4':'out/稳稳地接住你 - 无字幕.mp4','/render':'web/render.html','/render.js':'.work/live/render.js'};
+locations['/preview.js']='.work/live/preview.js';
 locations['/2178/about']=locations['/'];
 locations['/2178/about/']=locations['/'];
 locations['/cover.webp']='public/cover.webp';

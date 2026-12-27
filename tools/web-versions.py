@@ -2,6 +2,7 @@
 are the original masters and are served directly as /film.mp4 and /clean.mp4.
 
 python3 tools/web-versions.py [--out PATH] [--encoder auto|nvenc|cpu]
+python3 tools/web-versions.py --source film --height 720 --fps 30 --quality lite
 python3 tools/web-versions.py --check
 """
 import argparse
@@ -106,12 +107,15 @@ def encode(source, height, variants, temp, gpu):
     subprocess.run(cmd, check=True)
 
 
-def process(args, name, height, stamp, audio):
+def process(args, name, height, rates, stamp, audio):
     source = args.out / SOURCES[name]
     media = args.out / 'media'
+    label = f'{name} {height}p'
     todo = []
-    for (fps, quality), rate in RATES[height].items():
+    for (fps, quality), rate in rates.items():
         path = media / f'{name}-{height}-{fps}-{quality}.mp4'
+        if len(rates) == 1:
+            label = str(path)
         comment = f'Catch the Dot / {path.stem} / v1-{rate}-{stamp}'
         if not args.force:
             try:
@@ -121,12 +125,12 @@ def process(args, name, height, stamp, audio):
                 if args.check:
                     raise
         todo.append((fps, quality, rate, path, comment))
-    label = f'{name} {height}p'
     if not todo:
         print(f'{label}: verified', flush=True)
         return 0
     start = monotonic()
-    print(f'{label}: encoding {len(todo)} files', flush=True)
+    files = '1 file' if len(todo) == 1 else f'{len(todo)} files'
+    print(f'{label}: encoding {files}', flush=True)
     with tempfile.TemporaryDirectory(prefix='.encode-', dir=media) as directory:
         temp = Path(directory)
         try:
@@ -142,7 +146,7 @@ def process(args, name, height, stamp, audio):
             raise ValueError(f'{source} changed during encoding')
         for _, _, _, path, _ in todo:
             (temp / path.name).replace(path)
-    print(f'{label}: saved {len(todo)} files in {monotonic() - start:.1f}s', flush=True)
+    print(f'{label}: saved {files} in {monotonic() - start:.1f}s', flush=True)
     return len(todo)
 
 
@@ -151,6 +155,8 @@ def main():
     parser.add_argument('--out', type=Path, default=ROOT / 'out', help='Directory containing the two masters')
     parser.add_argument('--source', choices=SOURCES, help='Limit to one master')
     parser.add_argument('--height', type=int, choices=RATES, help='Limit to one resolution')
+    parser.add_argument('--fps', type=int, choices=[30, 60], help='Limit to one frame rate')
+    parser.add_argument('--quality', choices=['high', 'lite'], help='Limit to one quality preset')
     parser.add_argument('--encoder', choices=['auto', 'nvenc', 'cpu'], default='auto')
     parser.add_argument('--jobs', type=int, choices=[1, 2], default=2, help='Parallel groups of up to four encoders')
     parser.add_argument('--duration', type=Fraction, default=Fraction(273), help='Expected video seconds')
@@ -166,14 +172,24 @@ def main():
     for name in ([args.source] if args.source else SOURCES):
         source = args.out / SOURCES[name]
         masters[name] = (source_stamp(source), validate(source, 1080, 60, args))
+    if (args.height, args.fps, args.quality) == (1080, 60, 'high'):
+        for name in masters:
+            print(f'1080p60 high: use the original master {args.out / SOURCES[name]}')
+        print(f'{len(masters)} verified, 0 encoded in {monotonic() - start:.1f}s')
+        return
+    groups = {}
+    for height in ([args.height] if args.height else RATES):
+        rates = {(fps, quality): rate for (fps, quality), rate in RATES[height].items()
+                 if args.fps in (None, fps) and args.quality in (None, quality)}
+        if rates:
+            groups[height] = rates
     if not args.check:
         (args.out / 'media').mkdir(exist_ok=True)
-    heights = [args.height] if args.height else RATES
     with cf.ThreadPoolExecutor(args.jobs) as workers:
-        results = [workers.submit(process, args, name, height, stamp, audio)
-                   for height in heights for name, (stamp, audio) in masters.items()]
+        results = [workers.submit(process, args, name, height, rates, stamp, audio)
+                   for height, rates in groups.items() for name, (stamp, audio) in masters.items()]
         written = sum(f.result() for f in results)
-    count = len(masters) * sum(len(RATES[h]) for h in heights)
+    count = len(masters) * sum(len(rates) for rates in groups.values())
     print(f'{count} verified, {written} encoded in {monotonic() - start:.1f}s')
 
 
