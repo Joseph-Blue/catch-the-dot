@@ -92,7 +92,7 @@ npm run preview
 
 播放器地址 [localhost:7522/2178](http://localhost:7522/2178) 藏着一句“我在”。按本片使用的 `o200k_base` 词表，“我”的编号是 `7522`，“在”的编号是 `2178`。
 
-点播放器上方的“关于”或右下角的版本号，打开[关于页](http://localhost:7522/2178/about)。Git 提交号下方的 GitHub 图标打开[项目仓库](https://github.com/Joseph-Blue/catch-the-dot)。十元钱钱旁的哔哩哔哩图标打开[原作视频](https://www.bilibili.com/video/BV1Haaq6ZEei/)，约瑟Blue 旁的四个图标分别打开 X、哔哩哔哩、YouTube 和 GitHub 个人主页。页面下方可展开“图标来源与软件许可”和“片中数据与出处”。
+点播放器上方的“关于”或右下角的版本号，打开[关于页](http://localhost:7522/2178/about)。点 Git 提交号右边的复制图标，可以复制 7 位短号。下一行的“GitHub 项目仓库”打开[本项目源码](https://github.com/Joseph-Blue/catch-the-dot)。十元钱钱旁的哔哩哔哩图标打开[原作视频](https://www.bilibili.com/video/BV1Haaq6ZEei/)，约瑟Blue 旁的四个图标分别打开 X、哔哩哔哩、YouTube 和 GitHub 个人主页。页面下方可展开“图标来源与软件许可”和“片中数据与出处”。
 
 本项目原创代码采用 [MIT 许可证](../LICENSE)。音乐、歌词、成片、封面、商标与第三方素材另有权利归属。Noto 字体子集适用 [SIL OFL 1.1](../public/fonts/OFL.txt)，Remotion 适用其独立许可。分发前请查看[图标、字体与依赖声明](../THIRD_PARTY_NOTICES.md)。
 

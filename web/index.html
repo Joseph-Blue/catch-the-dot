@@ -191,7 +191,14 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .about-body h3{margin:0 0 10px;font-size:19px;letter-spacing:.05em}
 .about-body p{color:#d5d1d3;font-size:13px;line-height:1.85}
 .about-body .tech{margin-top:12px;color:#c5bec8;font:12px/1.7 ui-monospace,"Liberation Mono",monospace}
-#projectRevision{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+#projectRevision,#revisionValue{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+#copyRevision{position:relative;display:inline-flex;vertical-align:middle;margin:-3px 0 -2px 3px;padding:0;width:24px;height:24px;color:#c5bec8;border-radius:5px}
+#copyRevision svg{height:15px;width:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#copyRevision:is(:hover,:focus-visible){color:#fff3de;background:#ffffff12}
+#copyRevision[data-result=copied]{color:#a9ffe1}
+#copyRevision[data-result=copied] .sheets,#copyRevision:not([data-result=copied]) .check{display:none}
+#copyRevision[data-result=manual]:after{content:attr(title);position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);color:#fff3de;background:#38343e;padding:4px 8px;border-radius:5px;z-index:1}
+#copyNotice{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
 .about-body .address{display:flex;gap:8px;padding-top:15px}
 .address code{font:13px ui-monospace,"Liberation Mono",monospace;color:#ff886d}
 .about-body dl{container-type:inline-size;border-left:1px solid #ffffff1c;padding-left:22px}
@@ -203,7 +210,7 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .credit-links{display:flex;align-items:center;flex:none;margin:-3px 0}
 .credit-links a,#repoLink{width:28px;height:30px;padding:0;border-radius:6px;color:#d6d1d6}
 .credit-links svg,#repoLink svg{width:17px;height:17px}
-#repoLink{margin:1px 0 -4px -5px}
+#repoLink{width:fit-content;margin:1px 0 -4px -5px;padding-inline:5px 8px;gap:7px;font-size:13px;font-weight:500}
 .credit-links .x svg{width:15px;height:15px}
 .credit-links .youtube svg{width:19px;height:19px}
 :is(.credit-links a,#repoLink):is(:hover,:focus-visible){color:var(--brand,#fff);background:#ffffff10}
@@ -399,9 +406,9 @@ dialog h2{font-size:17px;letter-spacing:.05em}
       <p class="address"><code>[7522]</code> <code>[2178]</code></p>
       <p class="tech">Three.js × Remotion<br>
         <span id="projectVersion"></span> · <span id="runtime"></span><br>
-        Git · <span id="projectRevision"></span>
+        Git · <span id="projectRevision"><span id="revisionValue"></span><button hidden type="button" id="copyRevision" title="复制 Git 短提交号" aria-label="复制 Git 短提交号"><svg aria-hidden="true" viewBox="0 0 24 24"><g class="sheets"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></g><path class="check" d="m4 12 5 5L20 6"/></svg></button></span><span id="copyNotice" role="status"></span>
       </p>
-      <a id="repoLink" href="https://github.com/Joseph-Blue/catch-the-dot" target="_blank" rel="noopener noreferrer" title="GitHub 项目仓库 · Joseph-Blue/catch-the-dot" aria-label="在 GitHub 查看项目仓库 Joseph-Blue/catch-the-dot（新标签页）"><svg aria-hidden="true"><use href="#icon-github"/></svg></a>
+      <a id="repoLink" href="https://github.com/Joseph-Blue/catch-the-dot" target="_blank" rel="noopener noreferrer" title="Joseph-Blue/catch-the-dot" aria-label="GitHub 项目仓库 Joseph-Blue/catch-the-dot（新标签页）"><svg aria-hidden="true"><use href="#icon-github"/></svg>GitHub 项目仓库</a>
     </section>
     <dl>
       <dt>原作</dt>

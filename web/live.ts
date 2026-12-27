@@ -1,6 +1,6 @@
 import {displayChoices,type Movies} from './display';
 import {frameMeter} from './meter';
-import {bindPanels} from './panels';
+import {bindPanels,showRevision} from './panels';
 import {buildSources} from './sources';
 import {chapters, getChapter} from '../src/chapters';
 import {chapterLabel} from './chapter-titles';
@@ -62,7 +62,7 @@ const icon = (button:HTMLElement,path:string,label:string) => {
 chapters.forEach(([time],i)=>select.add(new Option(clock(time)+'  '+chapterLabel(i),String(time))));
 $('playerVersion').textContent=$('projectVersion').textContent='v'+version;
 $('playerVersion').setAttribute('aria-label','关于 Catch the Dot v'+version);
-$('projectRevision').textContent=__PROJECT_REVISION__;
+showRevision(__PROJECT_REVISION__);
 $('licenseText').textContent=__WEB_NOTICES__;
 $('length').textContent = '/ '+clock(DURATION);
 $('runtime').textContent=FPS+' FPS · '+clock(DURATION);

@@ -93,14 +93,59 @@ try {
     for(const a of links)assert.ok(a.label && a.external && a.drawn && a.inside,JSON.stringify(a));
     assert.ok(await p.$eval('#repoLink',a=>{
       const revision=document.getElementById('projectRevision').getBoundingClientRect();
-      const link=a.getBoundingClientRect();
-      return link.top>=revision.bottom && link.top-revision.bottom<15;
-    }),'repository link directly below Git revision');
+      const link=a.getBoundingClientRect(),icon=a.querySelector('svg').getBoundingClientRect();
+      const text=[...a.childNodes].find(node=>node.textContent.trim()==='GitHub 项目仓库');
+      if(!text || !a.innerText.includes('GitHub 项目仓库'))return false;
+      const range=document.createRange();
+      range.selectNodeContents(text);
+      const label=range.getBoundingClientRect();
+      return link.top>=revision.bottom-.5 && link.top-revision.bottom<15 && label.width>0 &&
+        label.left>=icon.right-.5 && label.right<=link.right+.5 && label.top<icon.bottom && label.bottom>icon.top;
+    }),'repository link below Git revision with text to the right of its icon');
     assert.ok(await p.$eval('#aboutPage',dialog=>{
       const r=dialog.getBoundingClientRect();
       return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
         dialog.scrollWidth<=dialog.clientWidth;
     }),'about dialog fits the viewport');
+  }
+  async function revisionCopy(){
+    const expected=revision(fileURLToPath(new URL('../',import.meta.url)));
+    const hash=expected.match(/^[a-f0-9]{7}\b/i)?.[0];
+    const text=await p.$eval('#projectRevision',el=>{
+      const copy=el.cloneNode(true);
+      copy.querySelector('#copyRevision')?.remove();
+      return copy.textContent.replace(/\s/g,'');
+    });
+    assert.equal(text,expected);
+    if(!hash){
+      assert.ok(await p.$eval('#copyRevision',button=>!button.getClientRects().length),'no revision to copy');
+      return;
+    }
+    assert.equal(await p.$eval('#projectRevision #revisionValue',el=>el.textContent.trim()),hash);
+    const selector='#projectRevision #revisionValue + button#copyRevision';
+    assert.ok(await p.$eval(selector,button=>{
+      const icon=button.querySelector('svg'),ink=icon?.getBBox();
+      const value=button.previousElementSibling.getBoundingClientRect(),box=button.getBoundingClientRect();
+      return !button.disabled && !button.innerText.trim() && button.title.trim() &&
+        button.getAttribute('aria-label')?.trim() && icon?.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) &&
+        ink.width>0 && ink.height>0 && box.left>=value.right-.5 && box.top<value.bottom && box.bottom>value.top;
+    }),'labelled copy icon immediately after the short revision');
+    // Shadow the page's Clipboard API before dispatching the click. Never
+    // read or write the system clipboard, even when the assertion fails.
+    const result=await p.$eval(selector,async button=>{
+      const original=Object.getOwnPropertyDescriptor(navigator,'clipboard'),writes=[];
+      const stub={async writeText(value){writes.push(value)}};
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:stub});
+      try{
+        button.click();
+        await new Promise(requestAnimationFrame);
+        return {writes,feedback:button.dataset.result};
+      }finally{
+        if(original)Object.defineProperty(navigator,'clipboard',original);
+        else delete navigator.clipboard;
+      }
+    });
+    assert.deepEqual(result,{writes:[hash],feedback:'copied'});
   }
   async function overlay(visible) {
     assert.deepEqual(await p.evaluate(()=>[fpsToggle.getAttribute('aria-pressed'),fpsOverlay.hidden,
@@ -302,7 +347,6 @@ try {
   await click('#aboutLink');
   await p.waitForFunction(()=>aboutPage.open && movie.paused && artwork.naturalWidth>0 && location.pathname==='/2178/about');
   assert.equal(await p.$eval('#projectVersion',el=>el.textContent),'v'+project.version);
-  assert.equal(await p.$eval('#projectRevision',el=>el.textContent),revision(fileURLToPath(new URL('../',import.meta.url))));
   assert.ok(await p.$('#aboutPage .tech #projectVersion'));
   assert.doesNotMatch(await p.$eval('#aboutPage',el=>el.innerText),/1920|1080p|我在/);
   assert.equal(await p.$('#resolutionLabel'),null);
@@ -310,6 +354,7 @@ try {
   assert.equal(await p.evaluate(()=>document.querySelectorAll('#aboutPage details[open]').length+references.childElementCount),0);
   await credits();
   await image('about');
+  await revisionCopy();
   await click('#rights>summary');
   await p.waitForFunction(()=>document.getElementById('rights').open);
   assert.ok(await p.$('#rights a[href="https://openai.com/brand/"]'));

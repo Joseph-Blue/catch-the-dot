@@ -1,3 +1,35 @@
+export function showRevision(revision:string) {
+  const value=document.getElementById('revisionValue')!;
+  const copy=document.getElementById('copyRevision') as HTMLButtonElement;
+  const notice=document.getElementById('copyNotice')!;
+  const hash=revision.match(/^[a-f0-9]{7}(?=（|$)/i)?.[0];
+  value.textContent=hash ?? revision;
+  if(!hash)return;
+  // Keep the working tree status visible, but outside the copy target.
+  copy.after(revision.slice(hash.length));
+  copy.hidden=false;
+  const title=copy.title;
+  let timer=0;
+  copy.onclick=async()=>{
+    clearTimeout(timer);
+    try{
+      await navigator.clipboard.writeText(hash);
+      copy.dataset.result='copied';
+      copy.title='已复制提交号';
+    }catch{
+      window.getSelection()?.selectAllChildren(value);
+      copy.dataset.result='manual';
+      copy.title='已选中，请手动复制';
+    }
+    notice.textContent=copy.title;
+    timer=window.setTimeout(()=>{
+      delete copy.dataset.result;
+      copy.title=title;
+      notice.textContent='';
+    },copy.dataset.result==='copied'?1500:3200);
+  };
+}
+
 export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>void):void {
   const player=document.getElementById('player')!;
   const aboutLinks=player.querySelectorAll<HTMLAnchorElement>('a[aria-controls="aboutPage"]');
