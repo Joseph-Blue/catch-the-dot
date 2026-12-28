@@ -12,7 +12,7 @@
 ![《稳稳地接住你》音乐短片封面](public/cover.webp)
 
 <p align="center">
-  <a href="https://joseph-blue.github.io/catch-the-dot/"><img src="docs/icons/play.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;<strong>在线播放</strong></a> &emsp;
+  <a href="https://joseph-blue.github.io/catch-the-dot/"><img src="docs/icons/play.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;<strong>在线网页版预览</strong></a> &emsp;
   <a href="https://joseph-blue.github.io/catch-the-dot/#about"><img src="docs/icons/info.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;关于短片</a><br>
   <a href="https://www.youtube.com/watch?v=882R1y71Ndg"><img src="docs/icons/youtube.svg" width="23" height="23" align="absmiddle" alt="">&nbsp;YouTube</a> &emsp;
   <a href="https://www.bilibili.com/video/BV1BoSVzLEcQ/"><img src="docs/icons/bilibili.svg" width="20" height="20" align="absmiddle" alt="">&nbsp;哔哩哔哩</a>
