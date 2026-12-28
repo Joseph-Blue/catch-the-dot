@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111115">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ff442d'/%3E%3Ccircle cx='32' cy='32' r='7'/%3E%3C/svg%3E">
-<title>Catch the Dot · 稳稳地接住你</title>
+<link id="favicon" rel="icon" type="image/png" sizes="96x96" href="data:,">
+<title>稳稳地接住你</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 a,img,svg,canvas,video{-webkit-user-drag:none}
@@ -14,13 +14,20 @@ html{background:#111115;color:#fff6e5;color-scheme:dark;font:14px "Noto Sans CJK
 body{margin:0;display:grid;place-items:center;min-height:100vh;min-height:100dvh}
 main{position:relative;width:min(96vw,calc((100vh - 165px)*1.77778),1920px);width:min(96vw,calc((100dvh - 165px)*1.77778),1920px);min-width:min(620px,96vw);margin:14px auto}
 header,footer,h1,button,a,time{display:flex;align-items:center}
-header{gap:14px;margin-bottom:14px}
+header{gap:14px;margin-bottom:14px;container-type:inline-size}
 h1{font-size:19px;letter-spacing:.07em;font-weight:900;gap:11px;margin:0;white-space:nowrap}
-h1 i{border-radius:50%;height:27px;width:27px;background:radial-gradient(circle,#111115 0 9%,#fff3d4 10% 23%,#ff513a 25% 43%,#ed402a 44% 47%,#ff513a 48% 56%,#ed402a 57% 60%,#ff513a 61%)}
+h1 img{height:27px;width:27px}
 small,time,#badge,#frames,.tip{font:12px ui-monospace,"Liberation Mono","Noto Sans CJK SC",monospace;color:#bdbabe;font-variant-numeric:tabular-nums}
-small{letter-spacing:.11em;font-size:11px}
-button,select,a{background:none;border:none;color:inherit;cursor:pointer;font:inherit;justify-content:center;padding:6px;text-decoration:none;white-space:nowrap}
-select{max-width:36vw;background:#24242b;padding:6px 8px;border-radius:5px;font-size:13px}
+small{letter-spacing:.11em;font-size:11px;white-space:nowrap}
+#deployment{border-left:1px solid #ffffff30;padding-left:14px;color:#ffb49e;font-size:12px;white-space:nowrap}
+@container (max-width:740px){header small{display:none}}
+button,a{background:none;border:none;color:inherit;cursor:pointer;font:inherit;justify-content:center;padding:6px;text-decoration:none;white-space:nowrap}
+#chapters{width:188px;min-width:0;gap:8px;background:#24242b;padding:7px 10px;border-radius:6px;font-size:13px}
+#chapters:is(:hover,[aria-expanded=true]){background:#302e36;color:#ff907c}
+#chapterName{flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#chapters:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg);margin:0 2px}
+#chapters[aria-expanded=true]:after{transform:translateY(-2px) rotate(135deg)}
+#chapterTime,#chapterList span{color:#bdbabe;font:12px ui-monospace,"Liberation Mono",monospace}
 button:hover,a:hover{color:#ff674f}
 :focus-visible{outline:2px solid #ff674f;outline-offset:2px}
 svg{width:22px;height:22px;fill:currentColor;display:block}
@@ -62,8 +69,6 @@ time{gap:7px;font-size:14px;white-space:nowrap}
 #cc[aria-pressed=true] i{background:#f14c34}
 #cc[aria-pressed=true] i:before{transform:translateX(11px)}
 @media(prefers-reduced-motion:no-preference){#cc i:before{transition:transform .13s}#cc i{transition:background .13s}}
-#mix{font-size:12px;background:#2e2c30;color:#ffccb0;border-radius:5px;padding:6px 10px}
-#mix:hover{background:#443537}
 #update{color:#ffdc55}
 #download{color:#ffc8bb;font-size:13px}
 #badge{margin-left:auto;letter-spacing:.02em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -83,26 +88,24 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
  main:not(.expanded) #screen{max-width:calc((100dvh - 165px)*1.77778);margin-inline:auto}
 }
 @media(max-width:895px),(max-height:660px){
- small,#vol{display:none}
  header{padding:0 10px;gap:9px}
  footer{gap:4px;padding:0 5px}
  h1{font-size:16px;gap:7px}
- h1 i{width:22px;height:22px}
- time,select,#badge{font-size:12px;gap:4px}
+ h1 img{width:22px;height:22px}
+ time,#chapters,#badge{font-size:12px;gap:4px}
  button,a{padding:5px}
  #progress{height:34px}
- select{max-width:32vw;padding:5px;min-width:0}
+ #chapters{width:172px;padding:6px 8px}
  #cc{font-size:12px;gap:4px}
  .expanded #transport{padding-inline:7px}
 }
 @media(max-width:550px){
  #badge{display:none}
- h1{margin-right:auto}
- #download,#mix,#update{font-size:11px;padding:5px}
+ #deployment{margin-right:auto;padding-left:8px;font-size:11px}
+ #download,#update{font-size:11px;padding:5px}
 }
-@media(max-width:405px){
+@media(max-width:460px){
  header{gap:4px}
- header:has(#update:not([hidden])) h1 i{display:none}
  h1{font-size:14px}
  #download{font-size:0}
  #download:after{content:'下载 ↓';font-size:11px}
@@ -120,7 +123,15 @@ main.expanded{position:fixed;inset:0;width:100%;height:100%;background:#000;marg
 @media(max-width:515px) and (max-height:515px){
  main:not(.expanded) #screen{max-width:calc((100dvh - 135px)*1.77778)}
 }
-#aboutLink{font-size:13px}
+.header-action{gap:5px;font-size:13px}
+.header-action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+@container (max-width:570px){
+ .header-action span{display:none}
+}
+@container (max-width:380px){
+ #update{font-size:0}
+ #update:after{content:'↻';font-size:16px}
+}
 #frames{min-width:6ch;white-space:nowrap}
 #fpsToggle{font:700 12px ui-monospace,"Liberation Mono",monospace;letter-spacing:.04em;min-height:34px;min-width:38px;position:relative;isolation:isolate;color:#d0cdd5}
 #fpsToggle:before{content:"";position:absolute;z-index:-1;width:34px;height:19px;border-radius:5px;border:1px solid;opacity:.58}
@@ -138,7 +149,25 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 .close{font:24px/1 sans-serif;color:#e7e1dc;width:32px;height:32px;border-radius:50%;padding:0}
 .close:hover{background:#ffffff12}
 #settingsPanel{position:fixed;inset:auto 0 0 auto;margin:0;width:332px;padding:15px 17px 17px;border-radius:12px;background:#1d1c22f7}
-#settingsPanel::backdrop{background:transparent}
+#settingsPanel::backdrop,#frameMenu::backdrop,#chapterMenu::backdrop{background:transparent}
+#chapterMenu{position:fixed;inset:auto;margin:0;padding:5px;width:226px;background:#1d1c22fa;border-radius:12px}
+#chapterList{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#635f68 transparent;scroll-snap-type:y proximity}
+#chapterList button{width:100%;justify-content:flex-start;gap:14px;height:36px;padding:0 11px;border-radius:6px;font-size:14px;scroll-snap-align:start}
+#chapterList button:hover,#chapterList button:focus-visible{background:#ffffff12;color:#fff6e5;outline-offset:-2px}
+#chapterList button[aria-selected=true]{background:#ff684f20;color:#ff907c;outline:none}
+#chapterList [aria-selected=true] span{color:#ff907c}
+#chapterList [aria-selected=true]:after{content:"";margin-left:auto;width:6px;height:11px;transform:translateY(-1px) rotate(45deg);border:solid #ff795f;border-width:0 2px 2px 0}
+#frameMenu{position:fixed;inset:auto;margin:0;padding:5px;border-radius:11px;background:#1d1c22fa;width:226px;font-size:13px;outline:none}
+#frameMenu :is(button,a){width:100%;justify-content:flex-start;gap:10px;padding:9px 10px;border-radius:6px}
+#frameMenu :is(button,a):is(:hover,:focus-visible){background:#ffffff12;color:#ff957e}
+#frameMenu button:disabled{opacity:.5;cursor:default}
+#frameMenu svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#frameMenu span{margin-left:auto;color:#bdbabe;font:12px ui-monospace,monospace}
+#frameMenu hr{border:0;border-top:1px solid #ffffff20;margin:4px 8px}
+#shortcuts{width:360px;padding:16px 20px 20px}
+#shortcuts dl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;margin-top:14px;font-size:13px}
+#shortcuts dd{display:flex;justify-content:flex-end;gap:5px}
+kbd{font:600 12px/19px system-ui,sans-serif;background:#ffffff0d;border:1px solid #ffffff26;border-radius:5px;min-width:24px;padding:2px 6px;text-align:center}
 #settingsPanel .dialog-head{margin-bottom:12px}
 #settingsPanel h2{font-size:15px}
 #settingsPanel .setting{display:grid;align-items:center;grid-template-columns:54px 1fr;gap:8px;margin-top:10px;font-size:13px;color:#d9d4cf}
@@ -240,9 +269,9 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #vol{width:66px}
 }
 @media(max-width:955px),(max-height:690px){
- #vol,small{display:none}
+ #vol{display:none}
  #frames{font-size:11px}
- #settings,#aboutLink{font-size:12px}
+ #settings,.header-action{font-size:12px}
 }
 @media(max-width:780px),(max-height:590px){
  footer{gap:3px}
@@ -255,7 +284,8 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  time{grid-area:1/2;align-self:end}
  #frames{grid-area:2/2;align-self:start;justify-self:start;margin:0}
  #fpsToggle{grid-area:1/3/3/4}
- #chapters{grid-area:1/4/3/5;width:100%;max-width:none;text-overflow:ellipsis}
+ #chapters{grid-area:1/4/3/5;width:100%}
+ #chapterTime{display:none}
  #sound,#cc,#settings,#full{grid-row:1/3}
  #sound{grid-column:5}
  #cc{grid-column:6}
@@ -264,10 +294,11 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  #stamp,.length{font-size:12px}
 }
 @container (max-width:515px){
- #transport footer{grid-template-columns:repeat(4,minmax(0,1fr)) max-content minmax(0,1fr);gap:3px}
+ #transport footer{grid-template-columns:repeat(2,minmax(48px,1fr)) minmax(44px,1fr) minmax(0,1fr) max-content minmax(0,1fr);gap:3px}
  time{grid-area:1/1/2/3;align-self:center}
  #frames{grid-area:1/3;align-self:center;justify-self:center}
- #chapters{grid-area:1/4/2/7;padding:4px 2px;font-size:12px}
+ #chapters{grid-area:1/4/2/7;padding:4px 7px}
+ #chapterTime{display:inline}
  #play{grid-area:2/1}
  #fpsToggle{grid-area:2/2}
  #sound{grid-area:2/3}
@@ -284,26 +315,23 @@ dialog h2{font-size:17px;letter-spacing:.05em}
  .about-body .address{padding-top:9px}
 }
 @container (max-width:560px){
- #chapters{padding-inline:1px}
  #cc{font-size:0;gap:0}
  #cc:before{content:"CC";border:1.5px solid;border-radius:4px;padding:1px 2px;font:700 11px/1.1 sans-serif}
  #cc[aria-pressed=true]:before{background:#ff6b53;color:#100f14;border-color:#ff6b53}
  #cc i{display:none}
-}
-@media(max-width:480px){
- #aboutLink{font-size:11px}
 }
 @media(max-width:380px){
  #aboutPage .dialog-head{gap:4px;padding:9px 12px}
  #aboutPage h2{font-size:15px;gap:6px}
  #transport footer{gap:3px 1px;padding:0 2px}
  #transport button{padding:4px}
- #chapters{padding:4px 0}
- h1 i{display:none}
  header{gap:1px}
+ #deployment{margin-left:6px;padding-left:6px}
 }
 @media(max-width:340px){
+ .expanded #transport{padding-inline:2px}
  #transport svg{width:18px}
+ .header-action{padding-inline:3px}
  #download:after{content:"↓";font-size:15px}
 }
 </style>
@@ -311,11 +339,18 @@ dialog h2{font-size:17px;letter-spacing:.05em}
 <body>
 <main id="player" aria-label="音乐视频播放器">
 <header>
-  <h1><i aria-hidden="true"></i>稳稳地接住你</h1><small lang="en">Catch the Dot</small>
+  <h1><img id="xiaohong" alt="">稳稳地接住你</h1><small lang="en">Catch the Dot</small>
+  <span id="deployment">本地部署</span>
   <span id="badge">实时预览</span>
   <a hidden id="download" download="稳稳地接住你 - MV.mp4" href="/film.mp4" aria-label="下载成片">下载成片 ↓</a>
-  <button id="mix" title="切换原曲与增响版">增响版</button>
-  <a id="aboutLink" href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage">关于</a>
+  <button id="shortcutButton" class="header-action" aria-haspopup="dialog" aria-controls="shortcuts" aria-label="快捷键说明" title="快捷键说明">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 12.7 12 14m0 3v.2"/></svg>
+    <span>快捷键说明</span>
+  </button>
+  <a id="aboutLink" class="header-action" href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage" aria-label="关于" title="关于">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v.2m0 3.8v6"/></svg>
+    <span>关于</span>
+  </a>
   <button id="update" hidden>新版本 ↻</button>
 </header>
 <section id="screen" aria-label="单击播放或暂停，双击全屏">
@@ -344,20 +379,45 @@ dialog h2{font-size:17px;letter-spacing:.05em}
     <button id="fpsToggle" aria-controls="fpsOverlay" aria-label="显示 FPS" aria-pressed="false" title="显示 FPS">FPS</button>
     <span class="spacer"></span>
     <button id="back" title="上一章" aria-label="上一章"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zm3 7 11-7v14z"/></svg></button>
-    <select id="chapters" aria-label="跳转到章节"></select>
+    <button id="chapters" aria-haspopup="listbox" aria-controls="chapterList" aria-expanded="false"><span id="chapterTime"></span><span id="chapterName"></span></button>
     <button id="next" title="下一章" aria-label="下一章"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z"/></svg></button>
     <span class="spacer"></span>
     <button id="sound" title="静音 (M)" aria-label="静音" aria-keyshortcuts="M"><svg viewBox="0 0 24 24"><path d="M2 9h5l5-5v16l-5-5H2zm13-1q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z"/></svg></button>
     <input type="range" min="0" max="1" step="0.01" id="vol" value="1" aria-label="音量">
     <button id="cc" hidden aria-label="字幕" aria-keyshortcuts="C" aria-pressed="true" title="关闭字幕 (C)">字幕<i aria-hidden="true"></i></button>
-    <button id="settings" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" title="画质、分辨率和帧率">
-      <span>画面设置</span>
+    <button id="settings" aria-haspopup="dialog" aria-controls="settingsPanel" aria-expanded="false" aria-labelledby="settingsTitle settingsSummary" title="画质、分辨率和帧率">
+      <span id="settingsSummary">画面设置</span>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></g></svg>
     </button>
     <a id="playerVersion" href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage" title="关于 Catch the Dot"></a>
     <button id="full" title="全屏 (F)" aria-label="全屏" aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zm5 11h2v7h-7v-2h5zM3 14h2v5h5v2H3z"/></svg></button>
   </footer>
 </div>
+<dialog id="chapterMenu" aria-label="跳转到章节">
+  <div id="chapterList" role="listbox" aria-label="章节"></div>
+</dialog>
+<dialog id="frameMenu" aria-label="画面操作">
+  <button id="copyFrame"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>复制当前帧数值</button>
+  <button id="copyHash" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg>复制提交号短哈希</button>
+  <button id="saveFrame"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>下载当前帧截图<span>PNG</span></button>
+  <hr>
+  <button id="showShortcuts" aria-haspopup="dialog" aria-controls="shortcuts"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>快捷键说明</button>
+  <a href="/2178/about" aria-haspopup="dialog" aria-controls="aboutPage"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>关于</a>
+</dialog>
+<dialog id="shortcuts" aria-labelledby="shortcutsTitle">
+  <div class="dialog-head"><h2 id="shortcutsTitle">快捷键说明</h2><button class="close" aria-label="关闭快捷键说明">×</button></div>
+  <dl>
+    <dt>播放 / 暂停</dt><dd><kbd>空格</kbd></dd>
+    <dt>后退 / 前进 3 秒</dt><dd><kbd>←</kbd><kbd>→</kbd></dd>
+    <dt>后退 / 前进 10 秒</dt><dd><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></dd>
+    <dt>上一帧 / 下一帧</dt><dd><kbd>,</kbd><kbd>.</kbd></dd>
+    <dt>开头 / 最后一帧</dt><dd><kbd>Home</kbd><kbd>End</kbd></dd>
+    <dt>开关字幕</dt><dd><kbd>C</kbd></dd>
+    <dt>静音 / 恢复声音</dt><dd><kbd>M</kbd></dd>
+    <dt>切换全屏</dt><dd><kbd>F</kbd></dd>
+    <dt>关闭弹窗 / 退出全屏</dt><dd><kbd>Esc</kbd></dd>
+  </dl>
+</dialog>
 <dialog id="settingsPanel" aria-labelledby="settingsTitle">
   <div class="dialog-head"><h2 id="settingsTitle">画面设置</h2><button class="close" aria-label="关闭画面设置">×</button></div>
   <div class="setting">

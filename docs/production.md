@@ -44,7 +44,7 @@ npm run preview
 ### Windows 与 macOS
 
 - **PowerShell** 中可把 `npm`、`npx`、`python3` 分别换成 `npm.cmd`、`npx.cmd`、`py -3 -X utf8`。下文带环境变量的渲染步骤另列了 PowerShell 写法。
-- **独立播放器包** `catch-the-dot-player-版本号.zip` 只需 Node.js 24。完整解压，保留隐藏的 `.work/`。Windows 双击 `start.cmd`，macOS 和 Linux 在目录里运行 `sh start.command`。三种系统也都能用 `node tools/serve.mjs`。包中有编译好的网页、字体和两条音轨，不含 MP4，实时绘制需要 WebGL2。
+- **独立播放器包** `catch-the-dot-player-版本号.zip` 只需 Node.js 24。完整解压，保留隐藏的 `.work/`。Windows 双击 `start.cmd`，macOS 和 Linux 在目录里运行 `sh start.command`。三种系统也都能用 `node tools/serve.mjs`。包中有编译好的网页、字体和增响版音轨，不含 MP4，实时绘制需要 WebGL2。
 - **换电脑** 时带上源码、`public/` 和 `package-lock.json`，在新机器上重新安装依赖。避免跨平台复制工程的 `node_modules/` 和渲染缓存。esbuild 与 Remotion 通过可选依赖选择平台组件。渲染期间如需重新安装依赖，请另开一份工程。
 - **本地渲染** 使用锁文件指定的 Remotion 4.0.551，支持 Windows x64、macOS arm64 和 macOS x64。Apple Silicon 建议装原生 arm64 版 Node.js。低于 macOS 15 时，渲染器会提示兼容性风险，可先[试渲染一帧](#分段渲染和验收)。
 - **字体** 随工程提供。增加片中文字时，如需重制字形，请安装 FontTools 和 Brotli，用 `python3 tools/font-assets.py --sans-ttc "路径/NotoSansCJK-Black.ttc" --serif-ttc "路径/NotoSerifCJK-VF.ttc"` 指定两套原始字体集合。脚本读取简体中文的字形。
@@ -61,12 +61,17 @@ npm run preview
 | 前后跳 3 秒 / 10 秒 | 左右方向键 / 按住 Shift 再按左右方向键 |
 | 退一帧 / 进一帧 | 英文逗号 `,` / 句号 `.`，按当前播放帧率步进 |
 | 开头 / 最后一帧 | Home / End |
-| 跳到某一场 | 底部章节菜单按时间和场景名排列，左右按钮可切换章节。进度条上的提示和读屏文本使用同一组场景名 |
+| 章节跳转 | 点击底栏章名打开列表。用上下键选择，回车跳转，Esc 取消。左右两侧的按钮切换上一章和下一章。章名与[镜头索引](#镜头索引)一致 |
 | 开关字幕 | `C` 或“字幕”。链接里的 `cc=1` 开启字幕，`cc=0` 关闭字幕 |
-| 切换音轨 / 静音 | 右上角切换原曲与增响版，`M` 静音 |
-| 全屏 | `F` 或双击画面。全屏下鼠标静止 0.5 秒后收起控制栏，移动鼠标唤回 |
+| 静音 / 恢复声音 | `M` 或底栏的音量图标。网页使用增响版音轨 |
+| 右键菜单 | 在画面上单击右键可复制当前帧数值、复制提交号短哈希、下载当前帧截图、查看快捷键说明或打开“关于” |
+| 全屏 | `F` 或双击画面。鼠标停在顶部栏或底部控制栏附近时，两栏保持显示。移回画面并静止 0.5 秒后收起，移动鼠标唤回 |
 
-帧号从 0 开始，按当前播放帧率计数。在 30 fps 下跳转章节，播放器会停在该章内首个可显示的帧。无字幕版隐藏歌词、候选表和编号，保留琴键、署名、片名、仪表、投影、票据、折纸表格与唱标等场景内文字。
+底栏的画面设置按钮显示分辨率、目标帧率和模式，例如 `1080P 60 优化`。点击按钮可调整这些参数。
+
+帧号从 0 开始，按当前播放帧率计数。点击“复制当前帧数值”时，只复制此刻显示的帧号数字。下载的 PNG 取自打开右键菜单时的画面，保留原始分辨率和当时的字幕状态，不含播放器控件和 FPS 浮层。
+
+在 30 fps 下跳转章节，播放器会停在该章内首个可显示的帧。无字幕版隐藏歌词、候选表和编号，保留琴键、署名、片名、仪表、投影、票据、折纸表格与唱标等场景内文字。
 
 ### 实时预览和成片有什么区别
 
@@ -112,7 +117,7 @@ npm run preview
 
 ## 渲染与验收
 
-**网页设置只改变观看方式。** 调到 720p、打开 FPS 统计或切换原曲，都不会生成新文件。导出一份可直接播放的 MP4，用工程里的向导即可。要给网页播放器增加画质选项，见[生成网页视频](#导出不同画质和分辨率)。
+**网页设置只改变观看方式。** 调到 720p 或打开 FPS 统计都不会改变成片。导出一份可直接播放的 MP4，用工程里的向导即可。要给网页播放器增加画质选项，见[生成网页视频](#导出不同画质和分辨率)。
 
 ### 导出向导
 
@@ -289,7 +294,7 @@ Move-Item .work/review.mp4 "out/稳稳地接住你 - MV.mp4"
 Move-Item .work/review-clean.mp4 "out/稳稳地接住你 - 无字幕.mp4"
 ```
 
-至此可以[转出指定画质](#导出不同画质和分辨率)。已有两版母版时，运行 `python3 tools/check-fill.py` 可核对七连击的切点。
+至此可以[转出指定画质](#导出不同画质和分辨率)。已有两版母版时，运行 `python3 tools/check-fill.py` 可核对「咚咚咚咚咚咚咚」的七个切点。
 
 #### 局部重渲染
 
@@ -351,15 +356,17 @@ mkdir -p out
 git -c core.abbrev=7 archive --format=zip --output="out/catch-the-dot-$(git rev-parse --short=7 HEAD).zip" HEAD
 ```
 
-想让独立播放器直接播放成片，把 [1080p60](#从源码生成母版) 或 [4K](#试看-4k) 母版按原名放到播放器目录下的 `out/`。需要其他画质时再复制同批次的 `out/media/` 并保留文件修改时间。换机器后建议试一下全屏、拖动、字幕和音轨切换。
+想让独立播放器直接播放成片，把 [1080p60](#从源码生成母版) 或 [4K](#试看-4k) 母版按原名放到播放器目录下的 `out/`。需要其他画质时再复制同批次的 `out/media/` 并保留文件修改时间。换机器后建议试一下全屏、拖动、字幕和右键截图。
 
 本地另存了 v1.7.1 的 6.4 秒带声审片片段 `out/稳稳地接住你 - 月下八音盒.mp4`，以及左右对照 `out/稳稳地接住你 - 月下转场对照.mp4`（左为 v1.7.0，右为 v1.7.1）。二者不随工程包分发。
 
 ## 镜头索引
 
-点击时间定位到对应镜头。部分链接会提前几帧或几秒，方便查看动作的衔接。帧号以 60 fps 母版为准。
+点击章名，在本地播放器打开该章。表中的时间链接定位到具体镜头，部分提前几帧或几秒，方便查看动作衔接。帧号以 60 fps 母版为准。
 
 ### 片头与纸剧场
+
+[梦开始的地方](http://localhost:7522/2178?t=0.000000) · [爵士乐团](http://localhost:7522/2178?t=14.966667) · [纸剧场](http://localhost:7522/2178?t=23.183333) · [打砖块](http://localhost:7522/2178?t=28.100000) · [节奏游戏](http://localhost:7522/2178?t=33.200000) · [发版](http://localhost:7522/2178?t=37.450000) · [谄媚](http://localhost:7522/2178?t=41.233333) · [反重力摩天楼](http://localhost:7522/2178?t=49.433333)
 
 | 起点 | 画面和节拍 |
 | --- | --- |
@@ -370,6 +377,8 @@ git -c core.abbrev=7 archive --format=zip --output="out/catch-the-dot-$(git rev-
 | [00:49](http://localhost:7522/2178?t=49.62) · [00:57](http://localhost:7522/2178?t=57.18) | 绿楼升起投影，倒悬的橙城给出相反的论证。塔吊的金环接上轨道。 |
 
 ### 唱片、鼓台与纸飞机
+
+[跑酷](http://localhost:7522/2178?t=61.966667) · [打碟](http://localhost:7522/2178?t=66.250000) · [唱针大逃杀](http://localhost:7522/2178?t=72.416667) · [铜管大回旋](http://localhost:7522/2178?t=83.900000) · [99%](http://localhost:7522/2178?t=95.383333) · [AI 泡沫](http://localhost:7522/2178?t=108.500000)
 
 | 起点 | 画面和节拍 |
 | --- | --- |
@@ -382,15 +391,19 @@ git -c core.abbrev=7 archive --format=zip --output="out/catch-the-dot-$(git rev-
 
 ### 弹珠台与印刷机
 
+[三维弹球](http://localhost:7522/2178?t=115.066667) · [星际过山车](http://localhost:7522/2178?t=121.616667) · [弹射起步](http://localhost:7522/2178?t=131.416667) · [叠甲和降智](http://localhost:7522/2178?t=134.683333) · [3，2，1，点火](http://localhost:7522/2178?t=147.733333) · [转折点](http://localhost:7522/2178?t=155.883333) · [需要注意的是](http://localhost:7522/2178?t=164.033333) · [防御性文本地狱](http://localhost:7522/2178?t=180.316667) · [咚咚咚咚咚咚咚](http://localhost:7522/2178?t=188.033333)
+
 | 起点 | 画面和节拍 |
 | --- | --- |
 | [01:55](http://localhost:7522/2178?t=115.06) · [01:58](http://localhost:7522/2178?t=118.54) · [02:11](http://localhost:7522/2178?t=131.42) | 弹珠台定义“回避”，发条弹射后保留 02:14 的近景。 |
 | [02:20](http://localhost:7522/2178?t=139.55) · [02:23](http://localhost:7522/2178?t=142.55) · [02:25.78](http://localhost:7522/2178?t=145.78) | 透过齿轮和放大镜看到下一场。“具体地去分析”时左侧投影显示五行指纹置信度，其中 `gpt-6.2-astra` 占 36.2%。 |
 | [02:29](http://localhost:7522/2178?t=149.36) · [02:37](http://localhost:7522/2178?t=157.32) · [02:40](http://localhost:7522/2178?t=160&cc=1) | 火箭点火后进入星空。32 次“你”加速、加大震幅，镜头距离与视场角保持固定。 |
 | [02:43.60](http://localhost:7522/2178?t=163.6) · [02:47](http://localhost:7522/2178?t=167.08) · [02:50](http://localhost:7522/2178?t=170&cc=1) · [03:02](http://localhost:7522/2178?t=182.64) | 航空信纸飘进印刷机，卷起后露出十三条票据。细红线在票据上跟唱，按 C 可隐藏。说完“不再展开”又接上“不过”。 |
-| [03:08](http://localhost:7522/2178?t=187.8) | 七连击从第 460 拍开始。前四下沿中轴切近，后三下逐级拉远。第七下纸张接住小红，金屑从纸边飞起，镜头再随低音转向纸面。 |
+| [03:08](http://localhost:7522/2178?t=187.8) | 「咚咚咚咚咚咚咚」的第一击落在第 460 拍。前四下沿中轴切近，后三下逐级拉远。第七下纸张接住小红，金屑从纸边飞起，镜头再随低音转向纸面。 |
 
 ### 纸船、合唱与片尾
+
+[整理成表格？](http://localhost:7522/2178?t=192.266667) · [孤独](http://localhost:7522/2178?t=203.083333) · [Token 预测](http://localhost:7522/2178?t=213.483333) · [我也替你高兴](http://localhost:7522/2178?t=216.033333) · [我就在这](http://localhost:7522/2178?t=229.016667) · [我一直在等你](http://localhost:7522/2178?t=238.833333) · [月下未尽的话](http://localhost:7522/2178?t=247.900000) · [We're so back](http://localhost:7522/2178?t=255.100000) · [[7522] [2178]](http://localhost:7522/2178?t=266.500000)
 
 | 起点 | 画面和节拍 |
 | --- | --- |
@@ -456,7 +469,7 @@ python3 tools/scan-film.py .work/segments-clean/15306.mp4 --start-frame 15306 --
 | 模型指纹置信度检测 | `src/sets/counter/fingerprint.ts` 绘制参考图里的五行和蓝色比例条，`reader.ts` 控制投影器的移动与开合。两版都保留这块屏幕 |
 | 信纸与卷纸转场 | `src/sets/transfer/receipt.ts` 和 `src/sets/fineprint/feed.ts` 分别负责验收窗口和印花纸边的接镜 |
 | 投影仪、印刷、表格 | `src/sets/defense/`、`src/sets/fineprint/imprint.ts`、`src/sets/launch/objection.ts` 和 `manifest.ts` |
-| 七连击和纸面落点 | `src/sets/launch/fill.ts`、`src/sets/launch/index.ts`、`src/acting/launch.ts`。七个切点为第 11306、11318、11330、11343、11355、11367、11379 帧，从 0 计数 |
+| 「咚咚咚咚咚咚咚」和纸面落点 | `src/sets/launch/fill.ts`、`src/sets/launch/index.ts`、`src/acting/launch.ts`。七个切点为第 11306、11318、11330、11343、11355、11367、11379 帧，从 0 计数 |
 | 船身印章、片尾回应 | `src/sets/afterglow/vessel.ts` 和 `src/sets/vinyl/reply.ts` |
 | 纸船、飞行、航灯与水面倒影 | `src/sets/afterglow/`，海上连续运镜在 `shore.ts`，折纸动作在 `src/sets/launch/fold.ts` |
 | 月夜退场、船托回弹与小红起跳 | [刻度环遮罩](../src/sets/coda/moonDial.ts)、[转盘与船托](../src/sets/coda/armillary.ts)、[纸船模型](../src/sets/coda/miniatures.ts)、[相机与跳跃轨迹](../src/sets/coda/index.ts) |
@@ -464,7 +477,7 @@ python3 tools/scan-film.py .work/segments-clean/15306.mp4 --start-frame 15306 --
 | 原始 MP3 与增响 AAC | `public/audio/source.mp3`、`public/audio/master.m4a` |
 | 飞行文件与泡泡 | `src/sets/transfer/market.ts`、`soap.ts`、`prospectus.ts`、`paperFacts.ts`、`glide.ts` |
 | 播放器、画质和实测帧率 | `web/live.ts`、`web/display.ts`、`web/preview.ts`、`web/meter.ts` |
-| 网页章节名与剪辑点 | `web/chapter-titles.ts` 用于网页，`src/chapters.ts` 保存起点和 Remotion 轨道名 |
+| 网页章节名与剪辑点 | `web/chapter-titles.ts` 提供章名，`web/chapter-picker.ts` 控制章节列表，`src/chapters.ts` 保存起点和 Remotion 轨道名 |
 | 关于和片中资料 | `web/panels.ts`、`web/sources.ts` |
 
 ## 纸船选词

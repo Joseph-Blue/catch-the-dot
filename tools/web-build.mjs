@@ -41,7 +41,12 @@ export async function buildPlayer(outdir,inspect=false){
   if(inspect)scenes.render='web/render.ts';
   await build({...webBuildOptions,outdir,entryPoints:scenes});
   const root=fileURLToPath(new URL('../',import.meta.url));
-  const define={...webBuildOptions.define,__PROJECT_REVISION__:JSON.stringify(revision(root))};
+  // Keep the title and favicon in the same bundle for local preview and static hosting.
+  const icon=readFileSync(new URL('../public/xiaohong.png',import.meta.url),'base64');
+  const define={...webBuildOptions.define,
+    __PROJECT_REVISION__:JSON.stringify(revision(root)),
+    __PROJECT_ICON__:JSON.stringify('data:image/png;base64,'+icon),
+  };
   await build({...webBuildOptions,define,outdir,entryPoints:{live:'web/live.ts'},plugins:[transportAudio]});
   return [...Object.keys(scenes),'live'];
 }

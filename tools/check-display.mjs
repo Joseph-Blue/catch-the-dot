@@ -39,15 +39,15 @@ try {
     ['4K',available]);
   const mode=async expected=>assert.deepEqual(
     await p.$$eval('[data-option=mode] [aria-pressed=true]',buttons=>buttons.map(b=>b.value)),[expected]);
-  async function settingsLabel(width){
-    assert.ok(await p.$eval('#settings',button=>{
+  async function settingsLabel(width,expected='1080P 60 优化'){
+    assert.ok(await p.$eval('#settings',(button,expected)=>{
       const text=button.querySelector('span'),svg=button.querySelector('svg');
       const visible={checkOpacity:true,checkVisibilityCSS:true};
-      if(text?.textContent.trim()!=='画面设置' || !text.checkVisibility(visible) || !svg?.checkVisibility(visible))return false;
+      if(text?.textContent.trim()!==expected || !text.checkVisibility(visible) || !svg?.checkVisibility(visible))return false;
       const label=text.getBoundingClientRect(),icon=svg.getBoundingClientRect(),box=button.getBoundingClientRect();
       return label.width>0 && label.left>=box.left-.5 && label.right<=icon.left+.5 &&
         icon.right<=box.right+.5 && label.top<icon.bottom && icon.top<label.bottom;
-    }),'settings label and icon at '+width+'px');
+    },expected),'settings label and icon at '+width+'px');
   }
   async function versionAbout(keyboard){
     const before=new URL(p.url()),about=new URL('/2178/about'+before.search+before.hash,before);
@@ -253,8 +253,8 @@ try {
   console.log('4K sources verified:',[...probed].map(url=>new URL(url).pathname));
   const bar=await p.$eval('#progress',el=>el.getBoundingClientRect().toJSON());
   await p.mouse.move(bar.x+bar.width*.88,bar.y+bar.height/2);
-  const titles=await p.$$eval('#chapters option',items=>items.map(option=>({
-    time:Number(option.value),name:option.text.replace(/^\d\d:\d\d\s+/,''),
+  const titles=await p.$$eval('#chapterList button',items=>items.map(option=>({
+    time:Number(option.value),name:option.textContent.replace(/^\d\d:\d\d\s+/,''),
   })));
   const titleAt=time=>titles.findLast(c=>c.time<=time).name;
   const hovered=titleAt(await p.evaluate(()=>movie.duration*.88));
@@ -273,6 +273,7 @@ try {
   assert.match(await p.evaluate(()=>download.title),/带字幕.*1080p60/);
   await click('#settingsPanel .close');
   await noFocus();
+  await settingsLabel(1366,'720P 30 标准');
   assert.deepEqual(await p.evaluate(()=>[movie.videoHeight,movie.paused,settingsInfo.textContent]),[720,true,'省流 · 1280 × 720 · 30 FPS']);
   near(await at(),t);
   assert.equal(await readFrame(),'#03324');
@@ -298,13 +299,15 @@ try {
   await mode('standard');
   near(await at(),t);
   // A beat on an odd master frame must land inside the chosen 30 fps chapter.
-  const mark=await p.$eval('#chapters',el=>Array.from(el.options).find(o=>Math.round(+o.value*60)%2===1).value);
-  await p.select('#chapters',mark);
+  const odd=titles.findIndex(c=>Math.round(c.time*60)%2===1);
+  const mark=titles[odd].time;
+  await click('#chapters');
+  await click('#chapterList button:nth-child('+(odd+1)+')');
   await ready();
   const frame=Math.ceil(Math.round(+mark*60)/2);
   assert.equal(Math.floor(30*await at()),frame);
   assert.equal(await readFrame(),'#'+String(frame).padStart(5,'0'));
-  assert.equal(await p.$eval('#chapters',el=>el.value),mark);
+  assert.equal(await p.$eval('#chapterList [aria-selected=true]',el=>Number(el.value)),mark);
   await click('#fpsToggle'); await overlay(true);
   assert.equal(await p.$eval('#fps',el=>el.textContent),'— FPS');
   await key('Space'); await meter(30);
@@ -314,24 +317,22 @@ try {
   await p.waitForFunction(before=>movie.currentTime>before+.6,{},await at());
   assert.equal(await p.$eval('#fpsOverlay',el=>el.textContent),hiddenText);
   await click('#fpsToggle'); await overlay(true); await meter(30);
-  await click('#mix');
-  await p.waitForFunction(()=>!audio.paused && movie.muted && !audio.muted && Math.abs(audio.currentTime-movie.currentTime)<.13);
   const start=await at();
   await click('#settings');
   // Playback mode affects scheduling only. The MP4 decoder must keep running.
   await p.evaluate(()=>movie.addEventListener('loadstart',()=>window.reloaded=true,{once:true}));
   await select('optimized'); await mode('optimized');
   await ready('/media/clean-720-30-lite.mp4');
-  assert.ok(await p.evaluate(()=>!movie.paused && !audio.paused && !window.reloaded));
+  assert.ok(await p.evaluate(()=>!movie.paused && audio.paused && !window.reloaded));
   await select(60);
   await ready('/media/clean-720-60-lite.mp4');
   await select(1080); await ready('/media/clean-1080-60-lite.mp4');
   await select('high'); await ready('/clean.mp4');
   await key('Escape'); await key('c'); await ready('/film.mp4');
-  await p.waitForFunction(()=>!movie.paused && !audio.paused && Math.abs(audio.currentTime-movie.currentTime)<.15);
+  await p.waitForFunction(()=>!movie.paused && audio.paused && !movie.muted);
   assert.ok((await at())>=start-.04);
   await meter(60);
-  await click('#mix'); await key('Space');
+  await key('Space');
   await p.waitForFunction(()=>movie.paused && audio.paused && fps.textContent==='— FPS' &&
     !/\d/.test(fpsHigh.textContent+fpsLow.textContent));
   for(const control of ['#sound','#sound','#vol','#progress']){
@@ -448,6 +449,7 @@ try {
     fpsInfo.textContent.toLowerCase().includes(rate+' fps'),{timeout:30000},rate);
   await live4K(60);
   await select(30); await live4K(30);
+  await settingsLabel(1200,'4K 30 优化');
   await select(60); await live4K(60);
   assert.equal(await readFrame(),liveFrame);
   await select(720);

@@ -24,6 +24,32 @@
 
 [本地播放](#本地播放) · [导出 MP4](#导出-mp4) · [修改动画](#修改动画) · [制作手册](docs/production.md)
 
+<details>
+<summary>按章节观看 · 全部 32 章</summary>
+
+点击时间，在网页版打开对应章节。
+
+| 起点 | 章节 | 起点 | 章节 |
+| --- | --- | --- | --- |
+| [00:00.000](https://joseph-blue.github.io/catch-the-dot/?t=0.000000) | 梦开始的地方 | [02:11.417](https://joseph-blue.github.io/catch-the-dot/?t=131.416667) | 弹射起步 |
+| [00:14.967](https://joseph-blue.github.io/catch-the-dot/?t=14.966667) | 爵士乐团 | [02:14.683](https://joseph-blue.github.io/catch-the-dot/?t=134.683333) | 叠甲和降智 |
+| [00:23.183](https://joseph-blue.github.io/catch-the-dot/?t=23.183333) | 纸剧场 | [02:27.733](https://joseph-blue.github.io/catch-the-dot/?t=147.733333) | 3，2，1，点火 |
+| [00:28.100](https://joseph-blue.github.io/catch-the-dot/?t=28.100000) | 打砖块 | [02:35.883](https://joseph-blue.github.io/catch-the-dot/?t=155.883333) | 转折点 |
+| [00:33.200](https://joseph-blue.github.io/catch-the-dot/?t=33.200000) | 节奏游戏 | [02:44.033](https://joseph-blue.github.io/catch-the-dot/?t=164.033333) | 需要注意的是 |
+| [00:37.450](https://joseph-blue.github.io/catch-the-dot/?t=37.450000) | 发版 | [03:00.317](https://joseph-blue.github.io/catch-the-dot/?t=180.316667) | 防御性文本地狱 |
+| [00:41.233](https://joseph-blue.github.io/catch-the-dot/?t=41.233333) | 谄媚 | [03:08.033](https://joseph-blue.github.io/catch-the-dot/?t=188.033333) | 咚咚咚咚咚咚咚 |
+| [00:49.433](https://joseph-blue.github.io/catch-the-dot/?t=49.433333) | 反重力摩天楼 | [03:12.267](https://joseph-blue.github.io/catch-the-dot/?t=192.266667) | 整理成表格？ |
+| [01:01.967](https://joseph-blue.github.io/catch-the-dot/?t=61.966667) | 跑酷 | [03:23.083](https://joseph-blue.github.io/catch-the-dot/?t=203.083333) | 孤独 |
+| [01:06.250](https://joseph-blue.github.io/catch-the-dot/?t=66.250000) | 打碟 | [03:33.483](https://joseph-blue.github.io/catch-the-dot/?t=213.483333) | Token 预测 |
+| [01:12.417](https://joseph-blue.github.io/catch-the-dot/?t=72.416667) | 唱针大逃杀 | [03:36.033](https://joseph-blue.github.io/catch-the-dot/?t=216.033333) | 我也替你高兴 |
+| [01:23.900](https://joseph-blue.github.io/catch-the-dot/?t=83.900000) | 铜管大回旋 | [03:49.017](https://joseph-blue.github.io/catch-the-dot/?t=229.016667) | 我就在这 |
+| [01:35.383](https://joseph-blue.github.io/catch-the-dot/?t=95.383333) | 99% | [03:58.833](https://joseph-blue.github.io/catch-the-dot/?t=238.833333) | 我一直在等你 |
+| [01:48.500](https://joseph-blue.github.io/catch-the-dot/?t=108.500000) | AI 泡沫 | [04:07.900](https://joseph-blue.github.io/catch-the-dot/?t=247.900000) | 月下未尽的话 |
+| [01:55.067](https://joseph-blue.github.io/catch-the-dot/?t=115.066667) | 三维弹球 | [04:15.100](https://joseph-blue.github.io/catch-the-dot/?t=255.100000) | We're so back |
+| [02:01.617](https://joseph-blue.github.io/catch-the-dot/?t=121.616667) | 星际过山车 | [04:26.500](https://joseph-blue.github.io/catch-the-dot/?t=266.500000) | [7522] [2178] |
+
+</details>
+
 ## 本地播放
 
 拿到 **MP4** 可以直接播放。在本机启动网页播放器需要 **Node.js 24**，实时预览还需要支持 **WebGL2** 的浏览器。
@@ -42,9 +68,10 @@ npm run preview
 - 播放器优先读取 `out/` 中的成片。没有成片也能看，浏览器会实时绘制画面。查看源码改动时可直接进入[实时预览](http://localhost:7522/2178?live)。
 - 有 [4K 母版](docs/production.md#试看-4k)时可直接[看 4K 成片](http://localhost:7522/2178?4k&cc=1)，没有视频文件也能[实时预览 4K](http://localhost:7522/2178?live&4k&cc=1)。两个链接都不会改写平时的画质设置。
 - “下载”只在已有对应母版时出现，保存的是带字幕或无字幕的 1080p60 原文件。想要更小的 MP4，见[导出说明](#导出-mp4)。
-- “画面设置”默认选中“优化模式”。播放 MP4 时，进度和帧号跟随实际显示的画面更新。实时预览优先在后台预绘，切到“标准模式”可改用主线程绘制。
+- 底栏的画面设置按钮显示当前参数，默认是 `1080P 60 优化`。播放 MP4 时，进度和帧号跟随实际显示的画面更新。实时预览优先在后台预绘，切到“标准模式”可改用主线程绘制。
 - 点底栏的 **FPS** 按钮，画面左上角会显示实测帧率。HI 和 LO 记录本次连续播放期间每秒帧率的最高值和最低值。再点一次即可关闭统计。
-- 在底部章节菜单按场景名跳转。按 `C` 开关字幕，`F` 全屏，`M` 静音。右上角可切换原曲和增响版。
+- 点击底栏的章节名，滚动列表或用上下键选章，按回车跳转。按 `C` 开关字幕，`F` 全屏，`M` 静音。网页使用增响版音轨。
+- 右键单击画面可复制当前帧号或提交号短哈希、下载 PNG 截图。右上角的问号和信息图标分别打开快捷键说明和“关于”。
 
 ## 导出 MP4
 
@@ -78,13 +105,13 @@ Windows 也可以双击 `render.cmd`，macOS 或 Linux 可运行 `sh render.comm
 | [小红的表演](src/acting/index.ts) | 眨眼、眼神和身体的伸缩 |
 | [场景与镜头](src/engine.ts) | 镜头怎么跟着小红走，场景怎么衔接 |
 | [节拍与歌词](src/time.ts) | 音乐、动作和字幕怎样对齐 |
-| [网页播放器](web/live.ts) | 播放、逐帧查看和音轨切换 |
-| [网页章节](web/chapter-titles.ts) | 底部菜单和进度条上的场景名 |
+| [网页播放器](web/live.ts) | 播放、逐帧查看和全屏控制 |
+| [网页章节](web/chapter-titles.ts) | [章节列表](web/chapter-picker.ts)和进度条共用的章名 |
 | [封面构图](tools/poster/layout.ts) | 16:9 和 4:3 的机位与片名位置，[导出高清封面](docs/production.md#导出封面) |
 
 运行 `npm run studio` 可在 Remotion Studio 里试镜头。网页服务已启动时，在另一个终端运行 `npm run publish:preview`，再点实时预览页右上角的“新版本 ↻”，就能从当前位置看改动。
 
-**v1.8.2** · [更新日志](CHANGELOG.md) · [发布到 GitHub Pages](docs/production.md#在线播放) · [播放和审片](docs/production.md#播放和审片) · [渲染与验收](docs/production.md#渲染与验收)
+**v1.8.3** · [更新日志](CHANGELOG.md) · [发布到 GitHub Pages](docs/production.md#在线播放) · [播放和审片](docs/production.md#播放和审片) · [渲染与验收](docs/production.md#渲染与验收)
 
 ## 幕后
 

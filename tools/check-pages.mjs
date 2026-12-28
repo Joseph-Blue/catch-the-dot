@@ -57,6 +57,19 @@ try{
   });
   console.log('Checking',home.href,await browser.version());
   await open('');
+  assert.equal(await page.title(),'稳稳地接住你');
+  assert.equal(await page.$eval('header small + #deployment',el=>el.textContent),'Github Page 在线预览');
+  assert.ok(await page.$('header #shortcutButton + #aboutLink'));
+  await page.click('#shortcutButton');
+  await wait(()=>shortcuts.open && shortcutButton.getAttribute('aria-expanded')==='true');
+  await page.click('#shortcuts .close');
+  await wait(()=>!shortcuts.open && shortcutButton.getAttribute('aria-expanded')==='false');
+  const summary=()=>page.$eval('#settingsSummary',el=>el.textContent);
+  assert.equal(await summary(),'1080P 60 优化');
+  assert.ok(await page.evaluate(()=>{
+    const icon=document.querySelector('h1 img');
+    return icon.naturalWidth>0 && icon.currentSrc===document.querySelector('link[rel="icon"]').href;
+  }),'title and tab share 小红');
   const deadline=Date.now()+12500; // Observe at least one local /status polling interval.
   assert.ok(await page.evaluate(()=>film.worker && audio.paused && download.hidden &&
     document.getElementById('frames').textContent==='#00000' &&
@@ -71,7 +84,38 @@ try{
   await wait(()=>!audio.paused && audio.currentTime>1 && parseFloat(fps.textContent)>0 &&
     document.getElementById('frames').textContent!=='#00000');
   assert.ok(first!==await picture(),'picture did not advance');
-  await page.click('#aboutLink');
+  const rightClick=()=>page.click('#screen',{button:'right'});
+  await rightClick();
+  assert.equal(await page.$eval('#copyFrame',el=>el.textContent.trim()),'复制当前帧数值');
+  assert.ok(await page.$('#copyFrame + #copyHash + #saveFrame'));
+  const frame=await page.$eval('#frames',el=>el.textContent);
+  await page.waitForFunction(frame=>!audio.paused && document.getElementById('frames').textContent!==frame,{},frame);
+  // Keep the test off the system clipboard, including on a deployed site.
+  const copyResult=selector=>page.$eval(selector,button=>{
+    const original=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    const displayed=document.getElementById('frames').textContent;
+    let result;
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:text=>{result=text}}});
+    try{button.click();return {displayed,result}}
+    finally{
+      if(original)Object.defineProperty(navigator,'clipboard',original);
+      else delete navigator.clipboard;
+    }
+  });
+  const copied=await copyResult('#copyFrame');
+  assert.notEqual(copied.displayed,frame);
+  assert.equal(copied.result,String(Number(copied.displayed.slice(1))));
+  const revision=await page.$eval('#revisionValue',el=>el.textContent);
+  const version=await page.$eval('#playerVersion',el=>el.textContent);
+  assert.equal(await page.$eval('#projectVersion',el=>el.textContent),version);
+  console.log('Player',version,revision);
+  if(/^[a-f0-9]{7}$/i.test(revision)){
+    await rightClick();
+    assert.equal((await copyResult('#copyHash')).result,revision);
+    assert.ok(await page.evaluate(()=>!frameMenu.open && !audio.paused));
+  }else assert.ok(await page.$('#copyHash:disabled'));
+  await rightClick();
+  await page.click('#frameMenu a');
   const about=()=>location.hash==='#about' && aboutPage.open && audio.paused && artwork.naturalWidth>0;
   const playing=()=>!location.hash && !aboutPage.open && !audio.paused;
   await wait(about);
@@ -79,21 +123,51 @@ try{
   await wait(playing);
   await page.goForward();await wait(about);
   await page.goBack();await wait(playing);
-  await page.click('#mix');
-  await wait(()=>audio.currentSrc.endsWith('/audio/source.mp3') && audio.readyState>=2 && !audio.paused && !audio.seeking);
+  assert.equal(await page.$('#mix'),null);
+  await page.keyboard.press('m');
+  assert.ok(await page.evaluate(()=>audio.muted && !audio.paused));
+  await page.keyboard.press('m');
   await page.click('#play');
   await wait(()=>audio.paused);
   await page.click('#settings');
   for(const mode of ['standard','optimized']){
     await page.click('#settingsPanel button[value="'+mode+'"]');
     await page.waitForFunction(worker=>window.film?.worker===worker && !stage.hasAttribute('aria-busy'),{},mode==='optimized');
+    assert.equal(await summary(),mode==='optimized'?'1080P 60 优化':'1080P 60 标准');
   }
   await page.keyboard.press('Escape');
+  await page.keyboard.press('f');
+  await wait(()=>player.classList.contains('expanded'));
+  for(const bar of ['header','#transport']){
+    await page.hover(bar);
+    await delay(750);
+    assert.ok(await page.$eval(bar,el=>el.matches(':hover') && getComputedStyle(el).opacity==='1'),bar+' stays visible');
+    await page.hover('#screen');
+    await page.waitForSelector('main.idle',{timeout:2000});
+  }
+  await rightClick();
+  await page.click('#showShortcuts');
+  await wait(()=>shortcuts.open && !frameMenu.open);
+  await page.keyboard.press('Escape');
+  await wait(()=>!shortcuts.open && player.classList.contains('expanded'));
+  await page.click('#chapters');
+  await wait(()=>chapterMenu.open && chapterList.children.length===32);
+  const selected=await page.$eval('#chapterList [aria-selected=true]',row=>row.value);
+  await page.keyboard.press('End');
+  await delay(700);
+  assert.ok(await page.evaluate(()=>!player.classList.contains('idle') &&
+    document.activeElement===chapterList.lastElementChild && chapterList.scrollTop>0));
+  await page.keyboard.press('Escape');
+  await wait(()=>!chapterMenu.open && player.classList.contains('expanded'));
+  assert.equal(await page.$eval('#chapterList [aria-selected=true]',row=>row.value),selected);
+  await page.keyboard.press('f');
+  await wait(()=>!player.classList.contains('expanded'));
   await delay(Math.max(0,deadline-Date.now()));
 
   // Seek directly into a subtitled shot. Switching captions on the paused
   // frame must change the picture and keep the rest of the deep link intact.
   await open('?t=68.98&cc=0&w=960#about');
+  assert.equal(await summary(),'540P 60 优化');
   await wait(()=>aboutPage.open && artwork.naturalWidth>0);
   assert.ok(await page.evaluate(()=>stage.width===960 && Math.abs(audio.currentTime-68.98)<.04));
   await page.keyboard.press('Escape');
@@ -103,8 +177,20 @@ try{
   await wait(()=>cc.getAttribute('aria-pressed')==='true' && !stage.hasAttribute('aria-busy'));
   assert.equal(page.url(),home.href+'?cc=1&w=960');
   assert.ok(clean!==await picture(),'caption toggle did not repaint');
+  await page.click('#chapters');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await wait(()=>!chapterMenu.open && chapterName.textContent==='爵士乐团' && audio.paused &&
+    document.getElementById('frames').textContent==='#00898');
+  await page.click('#settings');
+  await page.click('#settingsPanel button[value="30"]');
+  await page.keyboard.press('Escape');
+  await open('?t=23.183333&w=960');
+  assert.deepEqual(await page.evaluate(()=>[chapterName.textContent,document.getElementById('frames').textContent]),
+    ['纸剧场','#00696']);
   assert.deepEqual(errors,[]);
-  console.log('Static player passed: WebGL, fonts, audio, FPS, modes, captions and #about.');
+  console.log('Static player passed: WebGL, fonts, audio, FPS, display settings, fullscreen, chapters, frame menu, captions and #about.');
 }catch(error){
   if(errors.length)console.error(errors);
   throw error;

@@ -8,7 +8,7 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const work=join(root,'.work');
 const output=join(work,'pages');
 const assets=[
-  'public/cover.webp','public/audio/master.m4a','public/audio/source.mp3',
+  'public/cover.webp','public/audio/master.m4a',
   'public/fonts/Block.woff2','public/fonts/Page.woff2','public/fonts/OFL.txt',
   'LICENSE','THIRD_PARTY_NOTICES.md','licenses/earcut.txt','licenses/paperjs.txt',
 ];
@@ -19,7 +19,7 @@ function staticPage(template){
   const base=new URL((process.env.PAGES_BASE_URL || 'https://joseph-blue.github.io/catch-the-dot').replace(/\/$/,'')+'/');
   const card=[
     '<meta name="description" content="一颗小红球跳上键盘，把熟悉的 AI 口头禅敲成了一首歌。用浏览器实时播放这支 4 分 33 秒的动画 MV。">',
-    '<meta property="og:title" content="稳稳地接住你 · Catch the Dot">',
+    '<meta property="og:title" content="稳稳地接住你">',
     '<meta property="og:type" content="website">',
     '<meta property="og:url" content="'+base.href+'">',
     '<meta property="og:image" content="'+new URL('cover.webp',base).href+'">',
@@ -28,6 +28,7 @@ function staticPage(template){
   ].join('\n');
   const html=template
     .replace('<html lang="zh-CN">','<html lang="zh-CN" data-static>')
+    .replace('>本地部署<','>Github Page 在线预览<')
     .replace('</title>','</title>\n'+card)
     .replaceAll('href="/2178/about"','href="#about"')
     .replace(' href="/film.mp4"','')

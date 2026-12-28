@@ -65,7 +65,8 @@ export function displayChoices(isFilm:boolean,files:Movies,change:()=>void,try4k
     const status=(isFilm?(quality==='high'?'高清':'省流'):'实时渲染')+' · '+(liveWidth||height*16/9)+' × '+size+' · '+rate+' FPS';
     $('qualityRow').hidden=!isFilm;
     $('settingsInfo').textContent=status;
-    $('settings').title=status;
+    $('settingsSummary').textContent=`${size===2160?'4K':size+'P'} ${rate} ${optimized?'优化':'标准'}`;
+    $('settings').title='画面设置 · '+status;
     $('frames').title='当前帧 · '+rate+' fps · 逗号 / 句号逐帧查看';
     for(const button of buttons) {
       const option=optionOf(button);

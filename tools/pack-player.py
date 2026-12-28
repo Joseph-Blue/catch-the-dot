@@ -11,7 +11,7 @@ FILES = (
     'tools/serve.mjs', 'web/index.html', 'web/render.html',
     '.work/live/live.js', '.work/live/preview.js', '.work/live/render.js',
     'public/cover.webp', 'public/fonts/Block.woff2', 'public/fonts/Page.woff2',
-    'public/audio/source.mp3', 'public/audio/master.m4a',
+    'public/audio/master.m4a',
     'LICENSE', 'THIRD_PARTY_NOTICES.md', 'public/fonts/OFL.txt',
     'licenses/earcut.txt', 'licenses/paperjs.txt',
 )
@@ -28,7 +28,7 @@ Windows 双击 start.cmd。macOS 或 Linux 在解压目录打开终端，运行 
 
 播放控制
 空格播放或暂停，C 开关字幕，F 切换全屏，M 静音或恢复声音。
-在底部章节菜单按场景名跳转。右上角可切换原曲和增响版。
+在底部章节菜单按场景名跳转。右键单击画面可复制帧号或提交号短哈希、下载截图或查看快捷键。
 点底栏的 FPS 按钮，画面左上角会显示实测帧率、最高值（HI）和最低值（LO）。再点一次收起。
 
 画面设置
@@ -64,7 +64,7 @@ def main():
         archive = Path(scratch) / output.name
         with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as player:
             for name in FILES:
-                method = ZIP_STORED if name.endswith(('.m4a', '.mp3', '.webp', '.woff2')) else ZIP_DEFLATED
+                method = ZIP_STORED if name.endswith(('.m4a', '.webp', '.woff2')) else ZIP_DEFLATED
                 player.write(ROOT / name, name, compress_type=method)
             player.writestr('README.txt', README.format(version=version).encode('utf-8-sig'))
             player.writestr('start.cmd', '@echo off\r\nsetlocal\r\npushd "%~dp0" || exit /b 1\r\nnode tools\\serve.mjs\r\nif errorlevel 1 pause\r\npopd\r\n')

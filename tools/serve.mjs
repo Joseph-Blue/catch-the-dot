@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const base=fileURLToPath(new URL('..',import.meta.url));
 // o200k_base: 我 [7522] 在 [2178]. Keep the path when scrubbing or sharing a cue.
 const port=Number(process.env.PORT || 7522);
-const locations={'/':'web/index.html','/live.js':'.work/live/live.js','/audio/source.mp3':'public/audio/source.mp3','/audio/master.m4a':'public/audio/master.m4a','/film.mp4':'out/稳稳地接住你 - MV.mp4','/clean.mp4':'out/稳稳地接住你 - 无字幕.mp4','/render':'web/render.html','/render.js':'.work/live/render.js'};
+const locations={'/':'web/index.html','/live.js':'.work/live/live.js','/audio/master.m4a':'public/audio/master.m4a','/film.mp4':'out/稳稳地接住你 - MV.mp4','/clean.mp4':'out/稳稳地接住你 - 无字幕.mp4','/render':'web/render.html','/render.js':'.work/live/render.js'};
 locations['/film-4k.mp4']='out/稳稳地接住你 - MV-4K-60fps.mp4';
 locations['/clean-4k.mp4']='out/稳稳地接住你 - 无字幕-4K-60fps.mp4';
 locations['/preview.js']='.work/live/preview.js';
@@ -13,7 +13,7 @@ locations['/2178/about']=locations['/'];
 locations['/2178/about/']=locations['/'];
 locations['/cover.webp']='public/cover.webp';
 const mediaPath=/^\/media\/(film|clean)-(1080|720|540)-(60|30)-(high|lite)\.mp4$/;
-const mimes={'.webp':'image/webp','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mp3':'audio/mpeg','.m4a':'audio/mp4','.mp4':'video/mp4','.woff2':'font/woff2'};
+const mimes={'.webp':'image/webp','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.m4a':'audio/mp4','.mp4':'video/mp4','.woff2':'font/woff2'};
 const stamp=p=>fs.statSync(path.join(base,locations[p]),{throwIfNoEntry:false})?.mtimeMs||0;
 function fourKStamp(p){
  const stat=fs.statSync(path.join(base,locations[p]),{throwIfNoEntry:false});

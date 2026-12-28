@@ -28,14 +28,19 @@ export function showRevision(revision:string) {
       notice.textContent='';
     },copy.dataset.result==='copied'?1500:3200);
   };
+  return hash;
 }
 
 export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>void, staticSite:boolean):void {
   const player=document.getElementById('player')!;
   const aboutLinks=player.querySelectorAll<HTMLAnchorElement>('a[aria-controls="aboutPage"]');
+  const shortcutButtons=player.querySelectorAll<HTMLButtonElement>('button[aria-controls="shortcuts"]');
   const settings=document.getElementById('settings') as HTMLButtonElement;
   const about=document.getElementById('aboutPage') as HTMLDialogElement;
   const panel=document.getElementById('settingsPanel') as HTMLDialogElement;
+  const menu=document.getElementById('frameMenu') as HTMLDialogElement;
+  const chapterMenu=document.getElementById('chapterMenu') as HTMLDialogElement;
+  const shortcuts=document.getElementById('shortcuts') as HTMLDialogElement;
   // The local server accepts deep paths. Static hosting shares one HTML document.
   const aboutPath='/2178/about';
   const atAbout=()=>staticSite ? location.hash==='#about' : location.pathname.replace(/\/$/,'')===aboutPath;
@@ -44,8 +49,9 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   let resumeAfter=false, returning=false;
 
   function reflect() {
-    player.classList.toggle('panel-open',panel.open || about.open);
+    player.classList.toggle('panel-open',panel.open || about.open || shortcuts.open);
     settings.setAttribute('aria-expanded',String(panel.open));
+    for(const button of shortcutButtons) button.setAttribute('aria-expanded',String(shortcuts.open));
     for(const link of aboutLinks) link.setAttribute('aria-expanded',String(about.open));
   }
 
@@ -100,6 +106,10 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
     show(panel);
     place();
   });
+  for(const button of shortcutButtons) button.onclick=()=>{
+    menu.close();
+    show(shortcuts);
+  };
 
   // Back and Forward use the same playback transition as the close button.
   function route() {
@@ -107,6 +117,9 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
     for(const link of aboutLinks) link.href=aboutURL();
     if(atAbout()) {
       if(about.open) return;
+      menu.close();
+      chapterMenu.close();
+      shortcuts.close();
       if(panel.open) hide(panel);
       resumeAfter=isPlaying();
       if(resumeAfter) pause();
@@ -140,8 +153,8 @@ export function bindPanels(isPlaying:()=>boolean, pause:()=>void, resume:()=>voi
   window.addEventListener('popstate',route);
   if(staticSite)window.addEventListener('hashchange',route);
 
-  for(const dialog of [about,panel]) {
-    const close=()=>dialog===about ? leaveAbout() : hide(panel);
+  for(const dialog of [about,panel,shortcuts]) {
+    const close=()=>dialog===about ? leaveAbout() : hide(dialog);
     dialog.querySelector('.close')!.addEventListener('click',close);
     dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
     // The backdrop targets the dialog itself, as do the gaps inside it.

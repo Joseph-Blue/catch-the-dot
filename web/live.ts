@@ -1,9 +1,11 @@
 import {displayChoices,type Movies} from './display';
 import {frameMeter} from './meter';
+import {bindFrameMenu} from './frame-menu';
 import {bindPanels,showRevision} from './panels';
 import {buildSources} from './sources';
 import {chapters, getChapter} from '../src/chapters';
 import {chapterLabel} from './chapter-titles';
+import {bindChapterPicker} from './chapter-picker';
 import type {createPreview} from './preview';
 import {AUDIO_DURATION, clamp, DURATION, FPS, FRAMES} from '../src/time';
 import {createWaveform} from './waveform';
@@ -11,14 +13,16 @@ import {version} from '../package.json';
 
 declare const __WEB_NOTICES__:string;
 declare const __PROJECT_REVISION__:string;
+declare const __PROJECT_ICON__:string;
 
 const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
+$<HTMLImageElement>('xiaohong').src=$<HTMLLinkElement>('favicon').href=__PROJECT_ICON__;
 const player = $('player'), screen = $('screen');
 let stage = $<HTMLCanvasElement>('stage');
 const movie = $<HTMLVideoElement>('movie'), audio = $<HTMLAudioElement>('audio');
 const cc = $('cc'), held = $<HTMLCanvasElement>('held'), download = $<HTMLAnchorElement>('download');
-const progress = $<HTMLCanvasElement>('progress'), select = $<HTMLSelectElement>('chapters');
-const play = $('play'), mix = $('mix'), sound = $('sound'), vol = $<HTMLInputElement>('vol');
+const progress = $<HTMLCanvasElement>('progress');
+const play = $('play'), sound = $('sound'), vol = $<HTMLInputElement>('vol');
 const tip = $('tip'), update = $('update'), msg = $('msg'), fullscreen = $('full');
 const params = new URLSearchParams(location.search);
 const staticSite = document.documentElement.hasAttribute('data-static');
@@ -34,7 +38,6 @@ const display=displayChoices(isFilm,status,()=>void showVersion(),params.has('4k
 if(!isFilm && Number(params.get('w')))display.customWidth(clamp(Math.round(Number(params.get('w'))/16)*16,320,3840));
 const step=()=>FPS/display.rate;
 let film:Awaited<ReturnType<typeof createPreview>> | undefined;
-let original = params.has('original');
 let noticeTimer = 0;
 function notice(text:string, ms=0) {
   clearTimeout(noticeTimer);
@@ -55,16 +58,22 @@ const clock = (s:number) => {
   if(frameAt(s)>=FRAMES-step()) s=DURATION;
   return [Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':');
 };
-const frameLabel = (frame:number) => '#' + String(Math.floor(frame/step())).padStart(5,'0');
-const restore = clamp(Number(params.get('t') ?? saved('position')) || 0,0,(FRAMES-1)/FPS);
+const frameNumber = (frame:number) => Math.floor(frame/step());
+const frameLabel = (frame:number) => '#' + String(frameNumber(frame)).padStart(5,'0');
+// A 30 fps player must round an odd cut forward, into the chapter.
+const chapterStart=(index:number)=>Math.ceil(frameAt(chapters[index][0])/step())*step()/FPS;
+const startTime=clamp(Number(params.get('t') ?? saved('position')) || 0,0,(FRAMES-1)/FPS);
+// Chapter links round to six decimals. Keep ordinary timestamps and saved positions exact.
+const linkedChapter=params.has('t')?chapters.findIndex(([time])=>Math.abs(time-startTime)<1e-6):-1;
+const restore=linkedChapter<0?startTime:chapterStart(linkedChapter);
 const icon = (button:HTMLElement,path:string,label:string) => {
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   button.setAttribute('aria-label',label);
 };
-chapters.forEach(([time],i)=>select.add(new Option(clock(time)+'  '+chapterLabel(i),String(time))));
+const displayChapter=bindChapterPicker(clock,seekChapter);
 $('playerVersion').textContent=$('projectVersion').textContent='v'+version;
 $('playerVersion').setAttribute('aria-label','关于 Catch the Dot v'+version);
-showRevision(__PROJECT_REVISION__);
+const revisionHash=showRevision(__PROJECT_REVISION__);
 $('licenseText').textContent=__WEB_NOTICES__;
 $('length').textContent = '/ '+clock(DURATION);
 $('runtime').textContent=FPS+' FPS · '+clock(DURATION);
@@ -105,7 +114,7 @@ function drawProgress() {
 }
 function displayFrame(f:number,force=false) {
   const time=f/FPS,index=getChapter(time),stamp=clock(time);
-  if(index!==lastChapter || force) { select.selectedIndex=index; lastChapter=index }
+  if(index!==lastChapter) { displayChapter(index); lastChapter=index }
   if($('stamp').textContent!==stamp)$('stamp').textContent=stamp;
   if(lastFrame!==f || force)$('frames').textContent=frameLabel(f);
   lastFrame=f;
@@ -150,15 +159,12 @@ function draw(t=position(), force=false) {
   }
 }
 
-// In film mode only the optional original track needs a second decoder.
-// Keep the video as clock, stop the track on buffering, and never mix two copies.
 let muted = false, volume = clamp(Number(saved('mv-volume') ?? 1));
 if(!Number.isFinite(volume)) volume = 1;
 function applySound() {
   const quiet = muted || !volume;
-  movie.muted = quiet || original;
-  audio.muted = quiet || (isFilm && !original);
-  movie.volume = audio.volume = volume;
+  media.muted = quiet;
+  media.volume = volume;
   vol.value = String(muted ? 0 : volume);
   vol.setAttribute('aria-valuetext',Math.round(+vol.value*100)+'%');
   icon(sound, 'M2 9h5l5-5v16l-5-5H2z'+(quiet
@@ -166,59 +172,11 @@ function applySound() {
     : 'M15 8q5 4 0 8v-2q2-2 0-4zm3-3q8 7 0 14l-1-1.7q6-5.3 0-10.6z'),
     quiet ? '取消静音' : '静音');
   sound.title = (quiet?'取消静音':'静音') + ' (M)';
-  mix.textContent = original ? '原曲' : '增响版';
-  mix.title = original ? '切到增响版' : '切到原曲';
 }
 function toggleMute() {
   if(!volume) { volume=1; saved('mv-volume',volume); muted=false }
   else muted = !muted;
   applySound();
-}
-let syncAfter = 0;
-function syncTrack() {
-  if(!isFilm || !original || movie.paused || movie.seeking || movie.readyState<3) return;
-  // Let the original decoder finish its last samples without chasing silence.
-  if(movie.currentTime>=AUDIO_DURATION) return;
-  // Resist the transient skew while the two decoder clocks settle. Chasing it
-  // every frame can repeatedly restart audio output before the first sample.
-  if(audio.seeking || audio.paused || performance.now()<syncAfter) return;
-  const delta = movie.currentTime-audio.currentTime;
-  if(Math.abs(delta)>.07) {
-    const decoderDelay = clamp(delta*.8,0,.085);
-    audio.currentTime = Math.min(AUDIO_DURATION,movie.currentTime+decoderDelay);
-    syncAfter=performance.now()+2000;
-  }
-}
-function startTrack() {
-  if(!isFilm || !original || movie.paused || movie.seeking || movie.currentTime>=AUDIO_DURATION) return;
-  syncAfter = performance.now()+300;
-  audio.currentTime = movie.currentTime;
-  audio.playbackRate = movie.playbackRate;
-  audio.play().catch(err => {
-    if(err.name!=='AbortError' && original) {
-      original = false;
-      audio.pause();
-      applySound();
-      notice('无法播放原曲，已切至增响版',2400);
-    }
-  });
-}
-const masterTrack=audio.src;
-const originalTrack=new URL('./audio/source.mp3',import.meta.url).href;
-function setTrack() {
-  const t = position(), playing = isPlaying(), rate = media.playbackRate;
-  applySound();
-  if(isFilm) {
-    if(!original) { audio.pause(); return }
-    if(audio.src!==originalTrack) audio.src=originalTrack;
-    if(playing && t<AUDIO_DURATION) { movie.pause(); resume() }
-  } else {
-    audio.defaultPlaybackRate = rate;
-    audio.src = original ? originalTrack : masterTrack;
-    audio.playbackRate = rate;
-    audio.currentTime = Math.min(t,AUDIO_DURATION);
-    if(playing && !tail) resume();
-  }
 }
 function seek(time:number) {
   meter.reset();
@@ -241,7 +199,6 @@ function seek(time:number) {
   if(resumeAudio) resume();
 }
 // Match the transport to the picture the compositor is about to show.
-// The original soundtrack still follows the media clock, not callback timing.
 let canFollowVideo=typeof movie.requestVideoFrameCallback==='function' &&
   typeof movie.cancelVideoFrameCallback==='function';
 let raf:number|undefined,videoTick:number|undefined;
@@ -272,7 +229,6 @@ function scheduleTick() {
 function tick(t:number) {
   if(tail && t>=DURATION) { setTail(DURATION,false); return }
   draw(t);
-  syncTrack();
   scheduleTick();
 }
 document.addEventListener('visibilitychange',()=>{
@@ -317,7 +273,6 @@ function reload(live=false) {
   params.set('t',String(media.error ? (lastFrame<0?restore:lastFrame/FPS) : position()));
   params.set('cc',captions?'1':'0');
   if(live) {params.set('live','');params.delete('4k')}
-  if(original) params.set('original',''); else params.delete('original');
   location.replace(location.pathname+'?'+params);
 }
 
@@ -334,7 +289,6 @@ function loadMovie(src:string) {
     held.hidden=false;
   }
   meter.reset();
-  audio.pause();
   movie.defaultPlaybackRate=rate;
   movie.preload='auto';
   movie.src=src;
@@ -485,7 +439,6 @@ media.addEventListener('pause',()=>{
 media.addEventListener('seeked',() => draw(position(),!isPlaying()));
 media.addEventListener('timeupdate',() => {
   if(!tail) saved('position',media.ended ? 0 : media.currentTime);
-  syncTrack();
 });
 media.addEventListener('ended',() => {
   if(!isFilm && !tail && audio.ended && AUDIO_DURATION<DURATION) setTail(AUDIO_DURATION,true);
@@ -494,9 +447,6 @@ media.addEventListener('ratechange',() => {
   if(tail) setTail(position(),isPlaying());
 });
 if(isFilm) {
-  for(const name of ['pause','ended','waiting','seeking']) movie.addEventListener(name,()=>audio.pause());
-  movie.addEventListener('playing',startTrack);
-  movie.addEventListener('ratechange',()=>{audio.playbackRate=movie.playbackRate});
   for(const name of ['loadeddata','canplay','seeked']) movie.addEventListener(name,pictureReady);
   movie.addEventListener('error',()=>{
     if(!movie.error) return;
@@ -506,36 +456,36 @@ if(isFilm) {
     else if(path.endsWith('-4k.mp4'))notice('4K 成片无法播放，已切换画质',2200);
   });
 }
-audio.addEventListener('error',()=>{
-  if(isFilm) { original=false; applySound(); notice('无法载入原曲，已切至增响版',2400) }
-  else if(!original) { original=true; setTrack(); notice('已切至原曲',2400) }
-  else notice('音频加载失败，请刷新重试。');
-});
-mix.onclick=()=>{original=!original;setTrack()};
+if(!isFilm) audio.addEventListener('error',()=>notice('音频加载失败，请刷新重试。'));
 vol.oninput=()=>{muted=false;volume=+vol.value;saved('mv-volume',volume);applySound()};
 sound.onclick=toggleMute;
 play.onclick=toggle;
-// At 30 fps an odd master frame still displays the preceding sample.
-// Go to the first displayed frame inside the requested chapter.
 function seekChapter(index:number) {
-  const start=frameAt(chapters[index][0]);
-  seek(Math.ceil(start/step())*step()/FPS);
+  seek(chapterStart(index));
 }
-select.onchange=()=>{seekChapter(select.selectedIndex);if(picking) select.blur()};
 $('back').onclick=()=>seekChapter(getChapter(position()-1.4));
 $('next').onclick=()=>seekChapter(Math.min(chapters.length-1,lastChapter+1));
 
-let idleTimer=0, clickTimer=0, picking=false, volumeDrag:number|null=null;
+let idleTimer=0, clickTimer=0, volumeDrag:number|null=null;
+let overControls=false;
 const panelOpen=()=>player.classList.contains('panel-open') || !!document.querySelector('dialog[open]');
 function wake() {
   player.classList.remove('idle');
   clearTimeout(idleTimer);
-  if(player.classList.contains('expanded')) {
+  if(player.classList.contains('expanded') && !overControls) {
     idleTimer=window.setTimeout(()=>{
-      if(dragId===null && volumeDrag===null && !picking && !panelOpen() &&
+      if(dragId===null && volumeDrag===null && !panelOpen() &&
         !player.querySelector(':focus-visible')) player.classList.add('idle');
     },500);
   }
+}
+// The bars include the gradient padding around the controls. A tap isn't a hover.
+for(const bar of player.querySelectorAll<HTMLElement>('header,#transport')){
+  bar.onpointerenter=bar.onpointerleave=e=>{
+    if(e.pointerType!=='mouse')return;
+    overControls=e.type==='pointerenter';
+    wake();
+  };
 }
 let panelWasOpen=panelOpen();
 new MutationObserver(()=>{
@@ -560,19 +510,6 @@ function releaseVolume(e:PointerEvent) {
 }
 window.addEventListener('pointerup',releaseVolume);
 window.addEventListener('pointercancel',releaseVolume);
-// Native pickers also close without a change event (Escape or the same item).
-function watchPicker() {
-  picking=true;
-  if(!CSS.supports('selector(select:open)')) return;
-  const check=()=>{
-    if(!picking) return;
-    if(select.matches(':open')) window.setTimeout(check,80);
-    else select.blur();
-  };
-  window.setTimeout(check,80);
-}
-select.onpointerdown=watchPicker;
-select.onblur=()=>{picking=false};
 function displayFull(enabled:boolean) {
   player.classList.toggle('expanded',enabled);
   fullscreen.title = (enabled?'退出全屏':'全屏')+' (F)';
@@ -635,7 +572,7 @@ progress.onpointerup=progress.onpointercancel=progress.onlostpointercapture=e=>{
 window.addEventListener('keydown',e=>{
   if(e.defaultPrevented || panelOpen() || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   wake();
-  if(e.target===select || (e.target instanceof HTMLButtonElement && e.code==='Space')) return;
+  if(e.target instanceof HTMLButtonElement && e.code==='Space') return;
   if(e.target===vol && ['ArrowRight','ArrowLeft','Home','End'].includes(e.code)) return;
   switch(e.code) {
     case 'ArrowUp': case 'ArrowDown':
@@ -674,8 +611,7 @@ if(!staticSite)setInterval(async()=>{
 update.onclick=()=>reload();
 
 applySound();
-if(original) setTrack();
-if(!isFilm || original) audio.preload='auto';
+if(!isFilm) audio.preload='auto';
 await showVersion();
 cc.hidden=false;
 if(restore>0) seek(restore);
@@ -691,4 +627,8 @@ sources.addEventListener('toggle',()=>{
   else $('references').replaceChildren();
 });
 bindPanels(wantsPlayback,pause,resume,staticSite);
+bindFrameMenu(player,()=>({
+  number:frameNumber(lastFrame),
+  source:!held.hidden ? held : movie.hidden ? stage : movie,
+}),revisionHash,notice);
 (window as any).film = film ?? null;
